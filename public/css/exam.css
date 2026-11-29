@@ -177,6 +177,9 @@ body {
   background: var(--danger-soft); color: var(--danger);
 }
 
+.answer-progress { font-size: .8rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.answer-progress.is-complete { color: var(--success); }
+
 .take-layout {
   max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px;
   display: grid; gap: 20px; grid-template-columns: 1fr 280px; align-items: start;

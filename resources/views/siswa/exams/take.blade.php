@@ -10,6 +10,19 @@
         /* =========================================================
            CINEMATIC HOLLYWOOD / SCI-FI PROCTORING ALERT STYLES
            ========================================================= */
+        .fullscreen-start-error,
+        .fullscreen-resume-error {
+            margin: 0.75rem 0 0;
+            padding: 0.75rem 1rem;
+            border: 1px solid #fecaca;
+            border-radius: 0.75rem;
+            background: #fef2f2;
+            color: #b91c1c;
+            font-size: 0.875rem;
+            line-height: 1.5;
+        }
+        .fullscreen-start-error[hidden],
+        .fullscreen-resume-error[hidden] { display: none; }
         #screen-alarm-overlay {
             position: fixed;
             inset: 0;
@@ -513,17 +526,21 @@
     <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
         <div class="ai-proctor-badge" id="ai-proctor-pill">
             <span class="ai-proctor-pulse"></span>
-            <span id="ai-proctor-text">AI PROCTOR LIVE</span>
+            <span id="ai-proctor-text">PENGAWASAN BROWSER AKTIF</span>
         </div>
         <span class="violation-counter">Pelanggaran: <span id="v-count">0</span>/{{ $maxViolations }}</span>
         <span class="timer" id="timer">--:--:--</span>
-        <button type="button" class="btn btn-success" id="btn-finish">Selesai</button>
+        <span class="answer-progress" id="answer-progress" role="status" aria-live="polite">0 / {{ count($questions) }} terjawab</span>
+        <button type="button" class="btn btn-success" id="btn-finish" disabled title="Jawab semua soal untuk menyelesaikan ujian">Selesai</button>
     </div>
 </header>
 
 <main class="take-layout">
     {{-- ===== Soal ===== --}}
     <section>
+        @if(session('error'))
+            <div class="alert alert-error" role="alert">{{ session('error') }}</div>
+        @endif
         <div id="q-holder"></div>
     </section>
 
@@ -548,9 +565,8 @@
             </svg>
         </div>
         <h2>Siap mengerjakan?</h2>
-        <p>Ujian berjalan dalam layar penuh dengan pengawasan AI aktif. Berpindah tab/jendela, keluar layar penuh, atau menyalin teks
-            akan dicatat sebagai pelanggaran keamanan. Maksimal {{ $maxViolations }} pelanggaran, setelah itu akun ujian
-            otomatis didiskualifikasi.</p>
+        <p>Mode layar penuh wajib selama ujian. Browser mencatat perpindahan tab, hilangnya fokus jendela, keluar dari layar penuh, dan aktivitas salin/tempel. Maksimal {{ $maxViolations }} catatan akan mengakhiri sesi secara otomatis. Browser tidak dapat memastikan semua tangkapan layar atau pengaturan split-screen dari sistem operasi.</p>
+        <p id="fullscreen-start-error" class="fullscreen-start-error" role="alert" hidden></p>
         <div class="modal__actions">
             <button class="btn btn-primary" id="btn-start">Mulai Layar Penuh</button>
         </div>
@@ -565,7 +581,7 @@
             <div class="hud-top">
                 <div class="hud-top__left">
                     <span class="live-rec-dot"></span>
-                    <span class="hud-code">AI-PROCTOR DEFENSE // PROTOCOL 4.2</span>
+                    <span class="hud-code">BROWSER FOCUS MONITOR // PROTOCOL 4.2</span>
                 </div>
                 <div class="hud-top__right">
                     <span class="hud-threat-badge" id="hud-threat-level">THREAT LEVEL: HIGH</span>
@@ -623,8 +639,9 @@
                     <span id="resume-btn-text">Mengunci Protokol Keamanan... (3s)</span>
                 </button>
             </div>
+            <p class="fullscreen-resume-error" id="fullscreen-resume-error" role="alert" hidden></p>
             <p class="incident-notice">
-                Seluruh aktivitas layar dan perpindahan fokus telah dicatat permanen di log proktor.
+                Browser mencatat sinyal fokus dan layar penuh yang tersedia; tidak semua aktivitas perangkat dapat dideteksi.
             </p>
         </div>
         <div class="hazard-stripe"></div>
@@ -682,6 +699,7 @@
 
 <form id="finish-form" method="POST" action="{{ route('siswa.exams.finish', $exam) }}" style="display:none">
     @csrf
+    <input type="hidden" name="auto_finish" id="auto-finish" value="0">
 </form>
 
 <script>
@@ -722,6 +740,8 @@
     let current = 0;
     let finishing = false;
     let examStarted = false;
+    const pendingSaves = new Map();
+    const essaySaveTimers = new Map();
 
     // answers[qid] : string (pg) | array (pg_kompleks) | object (menjodohkan) | {file:true} (esai)
     const answers = {};
@@ -764,12 +784,27 @@
         if (q.type === 'benar_salah') {
             return Array.isArray(a) && a.length === (q.options || []).length && a.every((v) => v === true || v === false);
         }
-        if (q.type === 'menjodohkan') return a && Object.values(a).some((v) => v);
+        if (q.type === 'menjodohkan') {
+            const leftKeys = Object.keys((q.options && q.options.left) || {});
+            return leftKeys.length > 0 && leftKeys.every((key) => a && a[key] !== undefined && a[key] !== '');
+        }
         return !!a;
     }
 
     // ---------- Simpan jawaban ----------
-    async function saveAnswer(q) {
+    function saveAnswer(q) {
+        const previous = pendingSaves.get(q.id) || Promise.resolve(true);
+        const currentSave = previous.catch(() => false).then(() => saveAnswerNow(q));
+        pendingSaves.set(q.id, currentSave);
+        currentSave.then(() => {
+            if (pendingSaves.get(q.id) === currentSave) pendingSaves.delete(q.id);
+        }, () => {
+            if (pendingSaves.get(q.id) === currentSave) pendingSaves.delete(q.id);
+        });
+        return currentSave;
+    }
+
+    async function saveAnswerNow(q) {
         const a = answers[q.id];
         let payload;
         if (q.type === 'esai') payload = JSON.stringify(a.text || '');
@@ -784,11 +819,13 @@
                 headers: Object.assign({ 'Content-Type': 'application/json' }, headers()),
                 body: JSON.stringify(isEssay ? { answer: a.text || '', token: TOKEN } : { question_id: q.id, answer: payload, token: TOKEN }),
             });
-            if (res.status === 403) { return autoFinish(); }
+            if (res.status === 403) { autoFinish(); return false; }
             if (!res.ok) throw new Error();
             setStatus('Tersimpan', true);
+            return true;
         } catch (e) {
             setStatus('Gagal menyimpan, periksa koneksi.');
+            return false;
         }
     }
 
@@ -971,13 +1008,15 @@
         textarea.placeholder = 'Tulis jawabanmu di sini...';
         textarea.maxLength = 20000;
         textarea.value = (answers[q.id] && answers[q.id].text) || '';
-        let saveTimer;
         textarea.addEventListener('input', () => {
             answers[q.id] = { text: textarea.value };
             renderNav();
-            clearTimeout(saveTimer);
+            clearTimeout(essaySaveTimers.get(q.id));
             setStatus('Menunggu penyimpanan...');
-            saveTimer = setTimeout(() => saveAnswer(q), 600);
+            essaySaveTimers.set(q.id, setTimeout(() => {
+                essaySaveTimers.delete(q.id);
+                saveAnswer(q);
+            }, 600));
         });
         wrap.append(hint, textarea);
         return wrap;
@@ -994,6 +1033,21 @@
             b.onclick = () => go(i);
             grid.appendChild(b);
         });
+        updateFinishButton();
+    }
+
+    function updateFinishButton() {
+        const total = QUESTIONS.length;
+        const done = QUESTIONS.filter(isAnswered).length;
+        const complete = total > 0 && done === total;
+        const button = $('btn-finish');
+        button.disabled = !complete || finishing;
+        button.title = complete
+            ? 'Semua soal terjawab. Selesaikan ujian.'
+            : 'Jawab semua soal untuk menyelesaikan ujian (' + done + '/' + total + ')';
+        const progress = $('answer-progress');
+        progress.textContent = done + ' / ' + total + ' terjawab';
+        progress.classList.toggle('is-complete', complete);
     }
 
     function go(i) {
@@ -1018,17 +1072,48 @@
         const total = QUESTIONS.length;
         const done = QUESTIONS.filter(isAnswered).length;
         const empty = total - done;
-        $('finish-text').textContent = empty > 0
-            ? 'Masih ada ' + empty + ' soal yang belum dijawab (' + done + '/' + total + ' terjawab). Setelah selesai, jawaban tidak bisa diubah.'
-            : 'Semua soal sudah dijawab. Setelah selesai, jawaban tidak bisa diubah.';
+        if (empty > 0) {
+            const firstUnanswered = QUESTIONS.findIndex((q) => !isAnswered(q));
+            setStatus('Masih ada ' + empty + ' soal yang belum dijawab. Lengkapi dahulu sebelum selesai.');
+            go(firstUnanswered);
+            return;
+        }
+
+        $('finish-text').textContent = 'Semua soal sudah dijawab (' + done + '/' + total + '). Jawaban akan disimpan sebelum ujian diakhiri dan tidak bisa diubah setelah selesai.';
         $('finish-modal').classList.add('is-open');
     }
-    function submitFinish() {
+    async function submitFinish(isAutomatic) {
         if (finishing) return;
+
+        const unanswered = QUESTIONS.some((q) => !isAnswered(q));
+        if (!isAutomatic && unanswered) {
+            openFinish();
+            return;
+        }
+
         finishing = true;
+        updateFinishButton();
+        $('btn-finish-ok').disabled = true;
+
+        if (!isAutomatic) {
+            setStatus('Menyimpan semua jawaban sebelum mengakhiri ujian...');
+            essaySaveTimers.forEach((timer) => clearTimeout(timer));
+            essaySaveTimers.clear();
+            const saveResults = await Promise.all(QUESTIONS.map((q) => saveAnswer(q)));
+            if (!saveResults.every((saved) => saved === true)) {
+                finishing = false;
+                $('btn-finish-ok').disabled = false;
+                updateFinishButton();
+                setStatus('Ada jawaban yang belum tersimpan. Periksa koneksi, lalu coba lagi.');
+                return;
+            }
+            setStatus('Semua jawaban tersimpan.', true);
+        }
+
+        $('auto-finish').value = isAutomatic ? '1' : '0';
         $('finish-form').submit();
     }
-    function autoFinish() { submitFinish(); }
+    function autoFinish() { submitFinish(true); }
 
     // ---------- AudioFX Synthesizer (Web Audio API) ----------
     const AudioFX = {
@@ -1274,17 +1359,23 @@
     }
 
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden) reportViolation('tab_switch');
+    if (document.hidden) reportViolation('tab_switch', 'Halaman ujian tidak lagi terlihat.');
     });
     window.addEventListener('blur', () => {
-        setTimeout(() => { if (!document.hidden) reportViolation('window_blur'); }, 300);
+    setTimeout(() => {
+        if (!document.hidden) reportViolation('window_blur', 'Jendela ujian kehilangan fokus.');
+    }, 300);
     });
     document.addEventListener('fullscreenchange', () => {
-        if (!document.fullscreenElement) reportViolation('fullscreen_exit');
+    if (!document.fullscreenElement) reportViolation('fullscreen_exit', 'Mode layar penuh ditinggalkan.');
     });
-    ['copy', 'cut', 'paste', 'contextmenu'].forEach((ev) => {
-        document.addEventListener(ev, (e) => { e.preventDefault(); reportViolation('copy_paste', ev); });
+    ['copy', 'cut', 'paste'].forEach((ev) => {
+    document.addEventListener(ev, (e) => {
+        e.preventDefault();
+        reportViolation('copy_paste', 'Browser mendeteksi aktivitas ' + ev + '.');
     });
+    });
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
 
     // catat saat siswa menutup/keluar halaman
     window.addEventListener('pagehide', () => {
@@ -1295,14 +1386,33 @@
     });
 
     // ---------- Tombol dan modal ----------
-    $('btn-start').onclick = () => {
+    $('btn-start').onclick = async () => {
         AudioFX.init(); // unlock audio context
         const root = document.documentElement;
-        const req = root.requestFullscreen ? root.requestFullscreen() : Promise.resolve();
-        Promise.resolve(req).catch(() => {}).then(() => {
+        const button = $('btn-start');
+        const errorMessage = $('fullscreen-start-error');
+        errorMessage.hidden = true;
+        button.disabled = true;
+
+        try {
+            if (!root.requestFullscreen) {
+                throw new Error('Browser ini tidak mendukung mode layar penuh.');
+            }
+
+            await root.requestFullscreen();
+            if (!document.fullscreenElement) {
+                throw new Error('Mode layar penuh belum aktif.');
+            }
+
             examStarted = true;
             $('start-modal').classList.remove('is-open');
-        });
+        } catch (error) {
+            errorMessage.textContent = 'Ujian belum dimulai. Aktifkan izin layar penuh di browser, lalu coba lagi.';
+            errorMessage.hidden = false;
+            console.warn('Fullscreen is required to start the exam:', error);
+        } finally {
+            button.disabled = false;
+        }
     };
 
     $('btn-sound-toggle').onclick = () => {
@@ -1320,7 +1430,28 @@
         }
     };
 
-    $('btn-warn-ok').onclick = () => {
+    $('btn-warn-ok').onclick = async () => {
+        const resumeError = $('fullscreen-resume-error');
+        resumeError.hidden = true;
+
+        if (!document.fullscreenElement) {
+            try {
+                if (!document.documentElement.requestFullscreen) {
+                    throw new Error('Browser tidak mendukung mode layar penuh.');
+                }
+
+                await document.documentElement.requestFullscreen();
+                if (!document.fullscreenElement) {
+                    throw new Error('Mode layar penuh belum aktif.');
+                }
+            } catch (error) {
+                resumeError.textContent = 'Aktifkan kembali layar penuh untuk melanjutkan ujian.';
+                resumeError.hidden = false;
+                console.warn('Fullscreen is required to resume the exam:', error);
+                return;
+            }
+        }
+
         AudioFX.stopAlarm();
         AudioFX.playAcknowledge();
         $('screen-alarm-overlay').classList.remove('is-active');
@@ -1330,15 +1461,11 @@
         if ($('ai-proctor-pill') && !finishing) {
             $('ai-proctor-pill').className = 'ai-proctor-badge is-warning';
         }
-
-        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-            document.documentElement.requestFullscreen().catch(() => {});
-        }
     };
 
     $('btn-finish').onclick = openFinish;
     $('btn-finish-cancel').onclick = () => $('finish-modal').classList.remove('is-open');
-    $('btn-finish-ok').onclick = submitFinish;
+    $('btn-finish-ok').onclick = () => submitFinish(false);
 
     // ---------- Mulai ----------
     render();

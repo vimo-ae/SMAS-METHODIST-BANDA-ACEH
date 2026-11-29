@@ -30,7 +30,7 @@ class LoginRequest extends FormRequest
      */
     public function rules(): array
     {
-        // Identitas fleksibel: boleh NIS (siswa), NIP (guru), atau email (admin).
+        // Identitas fleksibel: NIS (siswa), NIP/nama pengguna (guru), atau email.
         // Karena bukan email saja, aturan 'email' dilepas dan cukup 'string'.
         return [
             'email' => ['required', 'string'],
@@ -41,9 +41,8 @@ class LoginRequest extends FormRequest
     /**
      * Bangun kredensial login fleksibel berdasarkan identitas yang dimasukkan.
      *
-     * - Jika input berformat email  -> dicocokkan ke kolom `email` (umumnya admin).
-     * - Selain itu (NIS / NIP)       -> dicocokkan ke kolom `user_id`, yaitu primary key
-     *   tabel `users` yang memang diisi dengan NIS siswa / NIP guru.
+     * - Jika input berformat email -> dicocokkan ke kolom `email`.
+     * - Selain itu                 -> dicocokkan ke `user_id` (NIS/NIP).
      *
      * Password tetap diverifikasi oleh guard Laravel terhadap hash yang tersimpan.
      *
@@ -69,7 +68,22 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->credentials(), $this->boolean('remember'))) {
+        $credentials = $this->credentials();
+        $authenticated = Auth::attempt($credentials, $this->boolean('remember'));
+
+        if (! $authenticated && isset($credentials['user_id'])) {
+            $teacherNip = Teacher::where('username', trim((string) $this->input('email')))
+                ->value('nip');
+
+            if ($teacherNip) {
+                $authenticated = Auth::attempt([
+                    'user_id' => $teacherNip,
+                    'password' => (string) $this->input('password'),
+                ], $this->boolean('remember'));
+            }
+        }
+
+        if (! $authenticated) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([

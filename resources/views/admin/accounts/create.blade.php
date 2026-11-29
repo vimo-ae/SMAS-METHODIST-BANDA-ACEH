@@ -45,6 +45,13 @@
                 </div>
 
                 <div class="col-md-6">
+                    <label class="form-label fw-semibold">Nama Pengguna Guru</label>
+                    <input type="text" name="username" value="{{ old('username') }}" minlength="3" maxlength="30"
+                           class="form-control" pattern="[A-Za-z0-9._-]+" autocomplete="off">
+                    <small class="text-muted-portal">Wajib untuk role Guru; 3–30 karakter (huruf, angka, titik, _ atau -).</small>
+                </div>
+
+                <div class="col-md-6">
                     <label class="form-label fw-semibold">Alamat Email <span class="text-danger">*</span></label>
                     <input type="email" name="email" value="{{ old('email') }}" maxlength="255"
                            class="form-control" placeholder="nama@email.com" required>

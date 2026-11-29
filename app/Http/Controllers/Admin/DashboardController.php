@@ -5,13 +5,14 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ExamViolation;
 use App\Models\Announcement;
+use App\Models\Exam;
+use App\Services\ExamTokenService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Cache;
 
 class DashboardController extends Controller
 {
-    public function index()
+    public function index(ExamTokenService $examTokens)
     {
         $conn = DB::connection('mysql_admin');
         $dbStats = $conn->select('CALL sp_dashboard_stats()')[0];
@@ -25,51 +26,48 @@ class DashboardController extends Controller
             'Pengumuman'     => $dbStats->total_announcements ?? 0,
         ];
 
-        $activeSessions = \App\Models\ExamSession::on('mysql_admin')
-            ->with([
-                'exam.classSubjectTeacher.schoolClass',
-                'exam.classSubjectTeacher.subject'
-            ])
-            ->where('status', 'berlangsung')
-            ->latest('started_at')
-            ->take(5)
+        $examMonitors = $conn->table('v_exam_statistics as vs')
+            ->join('exams as e', 'e.exam_id', '=', 'vs.exam_id')
+            ->select(
+                'vs.exam_id',
+                'vs.exam_title as title',
+                'vs.class_name',
+                'vs.subject_name',
+                'e.start_time',
+                'e.end_time'
+            )
+            ->whereRaw("
+                fn_is_exam_open(vs.exam_id) = 1
+                AND NOT (
+                    vs.total_sessions > 0
+                    AND vs.finished_sessions >= (
+                        SELECT COUNT(*) FROM cst_students cs
+                        WHERE cs.cst_id = e.cst_id AND cs.status = 'aktif'
+                    )
+                )
+            ")
+            ->orderByDesc('e.start_time')
+            ->orderByDesc('e.exam_id')
             ->get();
 
-        $examMonitors = Cache::remember('admin.dashboard.exam_monitors', 60, function () use ($conn) {
-            return $conn->table('exams as e')
-                ->join('class_subject_teacher as cst', 'cst.cst_id', '=', 'e.cst_id')
-                ->join('classes as c', 'c.class_id', '=', 'cst.class_id')
-                ->leftJoin('subjects as s', 's.code', '=', 'cst.subject_code')
-                ->leftJoin('exam_sessions as es', 'es.exam_id', '=', 'e.exam_id')
-                ->select(
-                    'e.exam_id',
-                    'e.title',
-                    'e.exam_type',
-                    'e.start_time',
-                    'e.end_time',
-                    'e.is_published',
-                    'c.name as class_name',
-                    's.name as subject_name'
-                )
-                ->selectRaw('COUNT(DISTINCT es.exam_session_id) AS participants_count')
-                ->selectRaw("SUM(CASE WHEN es.status = 'berlangsung' THEN 1 ELSE 0 END) AS running_count")
-                ->selectRaw("SUM(CASE WHEN es.status IN ('selesai', 'keluar') THEN 1 ELSE 0 END) AS finished_count")
-                ->where('e.is_published', true)
-                ->groupBy(
-                    'e.exam_id',
-                    'e.title',
-                    'e.exam_type',
-                    'e.start_time',
-                    'e.end_time',
-                    'e.is_published',
-                    'c.name',
-                    's.name'
-                )
-                ->orderByDesc('e.start_time')
-                ->orderByDesc('e.exam_id')
-                ->take(5)
-                ->get();
-        });
+        $examModels = Exam::on('mysql_admin')
+            ->whereIn('exam_id', $examMonitors->pluck('exam_id'))
+            ->get()
+            ->keyBy('exam_id');
+
+        foreach ($examMonitors as $examMonitor) {
+            $examMonitor->token = null;
+            $exam = $examModels->get($examMonitor->exam_id);
+
+            if (config('exam.token_enabled') && $exam) {
+                try {
+                    $token = $examTokens->activeToken($exam);
+                    $examMonitor->token = $token->plainToken();
+                } catch (\DomainException) {
+                    // Token tidak tersedia jika ujian tidak lagi aktif.
+                }
+            }
+        }
 
         $sessionsRunning = $dbStats->active_sessions ?? $dbStats->sessions_running ?? 0;
 
@@ -145,7 +143,6 @@ class DashboardController extends Controller
         return view('admin.dashboard', compact(
             'stats',
             'sessionsRunning',
-            'activeSessions',
             'examMonitors',
             'pendingEssays',
             'studentsNoClass',

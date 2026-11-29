@@ -38,6 +38,14 @@
                 </div>
 
                 <div class="col-md-6">
+                    <label class="form-label fw-semibold">Nama Pengguna untuk Login</label>
+                    <input type="text" name="username" value="{{ old('username', $teacher->username) }}"
+                           minlength="3" maxlength="30" class="form-control"
+                           pattern="[A-Za-z0-9._-]+" autocomplete="off">
+                    <small class="text-muted">Opsional, 3–30 karakter. NIP dan email tetap bisa digunakan untuk login.</small>
+                </div>
+
+                <div class="col-md-6">
                     <label class="form-label fw-semibold">Nama Lengkap <span class="text-danger">*</span></label>
                     <input type="text" name="name" value="{{ old('name', $teacher->user->name ?? '') }}" maxlength="100" class="form-control" required>
                 </div>

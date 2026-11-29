@@ -60,6 +60,38 @@ class AccountController extends Controller
             'email'    => 'required|email|max:255|unique:mysql_admin.users,email',
             'role'     => 'required|in:admin,guru,siswa,orangtua',
             'password' => 'required|min:6',
+            'username' => [
+                'required_if:role,guru',
+                'nullable',
+                'string',
+                'min:3',
+                'max:30',
+                'regex:/\A[a-zA-Z0-9._-]+\z/',
+                'unique:mysql_admin.teachers,username',
+                function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+
+                    if (strcasecmp((string) $value, (string) $request->input('user_id')) === 0) {
+                        $fail('Nama pengguna harus berbeda dari NIP.');
+
+                        return;
+                    }
+
+                    $conflictsWithUserIdentity = DB::connection('mysql_admin')
+                        ->table('users')
+                        ->where(function ($query) use ($value) {
+                            $query->where('user_id', $value)
+                                ->orWhere('email', $value);
+                        })
+                        ->exists();
+
+                    if ($conflictsWithUserIdentity) {
+                        $fail('Nama pengguna tidak boleh sama dengan NIP atau email akun lain.');
+                    }
+                },
+            ],
         ], [
             'user_id.unique' => 'User ID ini sudah terdaftar.',
             'email.unique'   => 'Email ini sudah digunakan.',
@@ -83,6 +115,7 @@ class AccountController extends Controller
             if ($request->role === 'guru') {
                 DB::connection('mysql_admin')->table('teachers')->insert([
                     'nip'        => $request->user_id,
+                    'username'   => $request->username,
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);

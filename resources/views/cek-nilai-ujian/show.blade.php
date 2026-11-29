@@ -102,6 +102,40 @@
                                 @endif
                             </div>
                         </div>
+
+                        @php
+                            $questionScores = $questionResults->get($exam->exam_id, collect());
+                        @endphp
+                        <details class="border-t border-slate-100 px-5 py-4 sm:px-6">
+                            <summary class="cursor-pointer text-sm font-bold text-navy hover:text-softblue">
+                                Lihat rincian skor per soal
+                            </summary>
+                            <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                @forelse ($questionScores as $index => $questionScore)
+                                    @php
+                                        $isPendingEssay = $questionScore->question_type === 'esai'
+                                            && ($questionScore->graded_at === null || $questionScore->score === null);
+                                    @endphp
+                                    <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                                        <div>
+                                            <p class="text-xs font-bold text-slate-700">
+                                                Soal {{ $index + 1 }}
+                                                <span class="font-medium text-slate-400">· {{ \Illuminate\Support\Str::headline($questionScore->question_type) }}</span>
+                                            </p>
+                                            @if ($isPendingEssay)
+                                                <p class="mt-1 text-[11px] font-semibold text-amber-700">Menunggu koreksi guru</p>
+                                            @endif
+                                        </div>
+                                        <span class="shrink-0 text-sm font-black {{ $isPendingEssay ? 'text-amber-700' : 'text-navy' }}">
+                                            {{ $isPendingEssay ? '—' : number_format((float) ($questionScore->score ?? 0), 2) }}
+                                            <span class="text-xs font-semibold text-slate-400">/ {{ number_format((float) $questionScore->score_weight, 2) }}</span>
+                                        </span>
+                                    </div>
+                                @empty
+                                    <p class="text-sm text-slate-500">Rincian soal tidak tersedia.</p>
+                                @endforelse
+                            </div>
+                        </details>
                     </article>
                 @empty
                     <div class="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">

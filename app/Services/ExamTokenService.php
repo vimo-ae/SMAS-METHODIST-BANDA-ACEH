@@ -27,8 +27,10 @@ class ExamTokenService
             throw new \DomainException('Token ujian hanya tersedia saat ujian aktif.');
         }
 
-        return DB::transaction(function () use ($exam) {
-            $active = ExamToken::on(DB::getDefaultConnection())
+        $connection = $exam->getConnectionName() ?: DB::getDefaultConnection();
+
+        return DB::connection($connection)->transaction(function () use ($exam, $connection) {
+            $active = ExamToken::on($connection)
                 ->where('exam_id', $exam->exam_id)
                 ->where('is_active', true)
                 ->where('expires_at', '>', now())
@@ -39,7 +41,7 @@ class ExamTokenService
                 return $active;
             }
 
-            ExamToken::on(DB::getDefaultConnection())
+            ExamToken::on($connection)
                 ->where('exam_id', $exam->exam_id)
                 ->where('is_active', true)
                 ->update([
@@ -51,12 +53,12 @@ class ExamTokenService
                 $plainToken = strtoupper(Str::random(6));
                 $plainToken = str_replace(['O', 'I', 'L', '0', '1'], ['A', 'Z', 'N', 'X', 'Y'], $plainToken);
                 $hash = $this->hash($plainToken);
-            } while (ExamToken::on(DB::getDefaultConnection())
+            } while (ExamToken::on($connection)
                 ->where('exam_id', $exam->exam_id)
                 ->where('token_hash', $hash)
                 ->exists());
 
-            return ExamToken::on(DB::getDefaultConnection())->create([
+            return ExamToken::on($connection)->create([
                 'exam_id' => $exam->exam_id,
                 'token_hash' => $hash,
                 'token_cipher' => Crypt::encryptString($plainToken),
@@ -73,7 +75,8 @@ class ExamTokenService
             return false;
         }
 
-        $active = ExamToken::on(DB::getDefaultConnection())
+        $connection = $exam->getConnectionName() ?: DB::getDefaultConnection();
+        $active = ExamToken::on($connection)
             ->where('exam_id', $exam->exam_id)
             ->where('is_active', true)
             ->where('expires_at', '>', now())

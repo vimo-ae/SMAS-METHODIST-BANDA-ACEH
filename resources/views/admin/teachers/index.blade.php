@@ -48,7 +48,7 @@
                         </span>
                         <input type="text" name="search" value="{{ request('search') }}"
                                class="form-control border-start-0 ps-0"
-                               placeholder="Cari NIP, nama guru, email, atau bidang studi...">
+                               placeholder="Cari NIP, username, nama guru, email, atau bidang studi...">
                     </div>
                 </div>
                 <div class="col-12 col-md-7 col-lg-3">
@@ -86,6 +86,7 @@
                         <tr>
                             <th class="ps-4" style="width: 60px;">No</th>
                             <th>NIP</th>
+                            <th>Nama Login</th>
                             <th>Nama dan Kontak</th>
                             <th>Spesialisasi dan Pendidikan</th>
                             <th>Tgl Bergabung</th>
@@ -114,6 +115,9 @@
                                 </td>
                                 <td>
                                     <code class="fw-semibold">{{ $teacher->nip }}</code>
+                                </td>
+                                <td>
+                                    <code class="text-primary">{{ $teacher->username ?? '-' }}</code>
                                 </td>
                                 <td>
                                     <div class="fw-bold text-dark">{{ $teacher->user->name ?? '-' }}</div>
@@ -170,7 +174,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="text-center py-5 text-muted-portal">
+                                <td colspan="8" class="text-center py-5 text-muted-portal">
                                     Belum ada data guru yang sesuai.
                                 </td>
                             </tr>

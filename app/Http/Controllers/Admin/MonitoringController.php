@@ -18,11 +18,11 @@ class MonitoringController extends Controller
         return DB::connection('mysql_admin');
     }
 
-    public function index()
+    public function index(ExamTokenService $examTokens)
     {
         $conn = $this->db();
 
-        $activeSessions = $conn->table('v_exam_statistics as vs')
+        $activeExams = $conn->table('v_exam_statistics as vs')
             ->join('exams as e', 'e.exam_id', '=', 'vs.exam_id')
             ->select(
                 'vs.exam_id as id',
@@ -60,7 +60,29 @@ class MonitoringController extends Controller
                 ];
 
                 return $row;
-            });
+            })
+            ->filter(fn ($row) => (int) $row->is_open === 1)
+            ->values();
+
+        $examModels = Exam::on('mysql_admin')
+            ->whereIn('exam_id', $activeExams->pluck('id'))
+            ->get()
+            ->keyBy('exam_id');
+
+        foreach ($activeExams as $activeExam) {
+            $activeExam->token = null;
+            $exam = $examModels->get($activeExam->id);
+
+            if (config('exam.token_enabled') && $exam) {
+                try {
+                    $token = $examTokens->activeToken($exam);
+                    $activeExam->token = $token->plainToken();
+                    $activeExam->token_expires_at = $token->expires_at;
+                } catch (\DomainException) {
+                    // Token tidak tersedia jika ujian tidak lagi aktif.
+                }
+            }
+        }
 
         $classes = $conn->table('classes as c')
             ->select('c.*')
@@ -75,7 +97,7 @@ class MonitoringController extends Controller
             ->orderBy('c.class_id')
             ->get();
 
-        return view('admin.monitoring.index', compact('activeSessions', 'classes'));
+        return view('admin.monitoring.index', compact('activeExams', 'classes'));
     }
 
     public function classExams($classId)
@@ -232,7 +254,7 @@ class MonitoringController extends Controller
             }
         }
 
-        // 3. Hasil per sesi dari View v_exam_results (memakai fn_exam_objective_score & fn_violation_count)
+        // 3. Hasil per sesi dari View v_exam_results, termasuk nilai akhir ternormalisasi.
         $resultsByNis = $conn->table('v_exam_results')
             ->where('exam_id', $id)
             ->get()
@@ -275,10 +297,10 @@ class MonitoringController extends Controller
                         : null;
                 }
 
-                // Fallback nilai: g.score dari SP -> objective_score dari v_exam_results (fn_exam_objective_score)
-                $score = $row->score ?? $row->objective_score ?? null;
+                // Fallback nilai: buku nilai -> nilai akhir dari v_exam_results.
+                $score = $row->score ?? $row->final_score ?? $res->final_score ?? null;
                 if ($score === null && $res && in_array($res->status, ['selesai', 'berlangsung'])) {
-                    $score = $res->objective_score;
+                    $score = $res->final_score;
                 }
 
                 $row->score = $score;
@@ -309,15 +331,45 @@ class MonitoringController extends Controller
                 return $row;
             });
 
-        // 6. Rincian pelanggaran dari View v_violation_summary
-        $violations = $conn->table('v_violation_summary')
-            ->where('exam_id', $id)
-            ->orderByDesc('last_occurred_at')
+        // 6. Catatan per kejadian agar jenis dan alasan setiap tindakan tampil akurat.
+        $violations = $conn->table('exam_violations as v')
+            ->join('exam_sessions as es', 'es.exam_session_id', '=', 'v.exam_session_id')
+            ->join('users as u', 'u.user_id', '=', 'v.students_id')
+            ->where('es.exam_id', $id)
+            ->select(
+                'v.exam_violation_id',
+                'v.students_id as nis',
+                'u.name as student_name',
+                'v.type as violation_type',
+                'v.detail as details',
+                'v.occurred_at as last_occurred_at'
+            )
+            ->orderByDesc('v.occurred_at')
             ->get()
             ->map(function ($v) {
-                $v->type = $v->violation_type;
-                $v->occurred_at = $v->last_occurred_at;
-                $v->description = 'Terdeteksi meninggalkan halaman ujian (pindah tab browser).';
+                $type = $v->violation_type;
+                if ($type === 'window_blur' && str_starts_with((string) $v->details, 'Dihentikan paksa')) {
+                    $type = 'teacher_terminated';
+                }
+
+                $labels = [
+                    'tab_switch' => 'Tab atau aplikasi berpindah',
+                    'window_blur' => 'Jendela ujian kehilangan fokus',
+                    'fullscreen_exit' => 'Keluar dari layar penuh',
+                    'copy_paste' => 'Aktivitas salin/tempel',
+                    'teacher_terminated' => 'Sesi dihentikan oleh guru',
+                ];
+
+                $v->type = $type;
+                $v->violation_label = $labels[$type] ?? 'Pelanggaran ujian';
+                $v->details = $v->details ?: match ($type) {
+                    'tab_switch' => 'Halaman ujian tidak terlihat oleh browser.',
+                    'window_blur' => 'Jendela ujian kehilangan fokus, tetapi halaman masih terlihat.',
+                    'fullscreen_exit' => 'Mode layar penuh ditinggalkan.',
+                    'copy_paste' => 'Browser mendeteksi aktivitas salin, potong, atau tempel.',
+                    'teacher_terminated' => 'Sesi dihentikan secara manual oleh guru.',
+                    default => 'Aktivitas pengawasan ujian tercatat.',
+                };
 
                 return $v;
             });

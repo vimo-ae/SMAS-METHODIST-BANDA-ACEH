@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ExamController extends Controller
 {
@@ -106,9 +107,6 @@ class ExamController extends Controller
             'classSubjectTeacher.schoolClass',
             'questions'
         );
-
-        $this->syncQuestionWeights($exam);
-        $exam->load('questions');
 
         $examToken = null;
         if (config('exam.token_enabled')) {
@@ -265,13 +263,6 @@ class ExamController extends Controller
 
         $connection = DB::connection('mysql_guru');
 
-        $questionCount = $connection
-            ->table('exam_questions')
-            ->where('exam_id', $exam->exam_id)
-            ->count();
-
-        $data['score_weight'] = 100 / ($questionCount + 1);
-
         // Buat soal menggunakan Stored Procedure yang sudah ada
         $createdQuestion = $connection->select(
             'CALL sp_create_exam_question(?, ?, ?, ?, ?, ?, ?)',
@@ -313,8 +304,6 @@ class ExamController extends Controller
                     'updated_at' => now(),
                 ]);
         }
-
-        $this->syncQuestionWeights($exam);
 
         return back()->with('success', 'Soal berhasil ditambahkan.');
     }
@@ -379,8 +368,6 @@ class ExamController extends Controller
                     ->update(['image_path' => $imagePath]);
             }
         }
-
-        $this->syncQuestionWeights($exam);
 
         return back()->with('success', $sourceQuestions->count() . ' soal berhasil disalin dari ujian sumber.');
     }
@@ -451,8 +438,6 @@ class ExamController extends Controller
             Storage::disk('public')->delete($oldImage);
         }
 
-        $this->syncQuestionWeights($exam);
-
         return back()->with('success', 'Soal berhasil diperbarui.');
     }
 
@@ -469,16 +454,220 @@ class ExamController extends Controller
         );
 
         $request->validate([
-            'score_weight' => 'required|numeric|min:0|max:100',
+            'score_weight' => ['required', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
         ]);
 
-        $question->update([
-            'score_weight' => $request->score_weight
-        ]);
+        DB::connection('mysql_guru')
+            ->table('exam_questions')
+            ->where('exam_question_id', $question->exam_question_id)
+            ->update([
+                'score_weight' => $request->input('score_weight'),
+                'updated_at' => now(),
+            ]);
 
         return back()->with(
             'success',
-            'Bobot soal berhasil diperbarui.'
+            'Bobot soal berhasil diperbarui. Jika sudah ada sesi selesai, hitung ulang nilai dari halaman rekap.'
+        );
+    }
+
+    public function applyTypeWeights(Request $request, Exam $exam)
+    {
+        $this->own($request, $exam);
+
+        $types = array_keys(config('school.question_types'));
+        $combinedType = 'pgk_benar_salah';
+        $acceptedTypes = [...$types, $combinedType];
+        $rules = ['weights' => 'required|array'];
+        foreach ($acceptedTypes as $type) {
+            $rules['weights.'.$type] = ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'];
+        }
+
+        $validated = $request->validate($rules);
+        $submittedWeights = $request->input('weights', []);
+        $unknownTypes = array_diff(array_keys($submittedWeights), $acceptedTypes);
+
+        if ($unknownTypes !== []) {
+            return back()->withErrors([
+                'weights' => 'Tipe soal yang dipilih tidak valid.',
+            ])->withInput();
+        }
+
+        $weights = collect($validated['weights'])
+            ->filter(fn ($weight) => $weight !== null && $weight !== '')
+            ->map(fn ($weight) => (float) $weight);
+
+        if ($weights->has($combinedType)) {
+            $combinedWeight = $weights->pull($combinedType);
+            foreach (['pilihan_ganda_kompleks', 'benar_salah'] as $type) {
+                if (! $weights->has($type)) {
+                    $weights->put($type, $combinedWeight);
+                }
+            }
+        }
+
+        if ($weights->isEmpty()) {
+            return back()->withErrors([
+                'weights' => 'Isi minimal satu bobot tipe soal yang ingin diterapkan.',
+            ])->withInput();
+        }
+
+        $connection = DB::connection('mysql_guru');
+        $updated = $connection->transaction(function () use ($connection, $exam, $weights) {
+            $updated = 0;
+
+            foreach ($weights as $type => $weight) {
+                $questions = $connection->table('exam_questions')
+                    ->where('exam_id', $exam->exam_id)
+                    ->where('question_type', $type);
+                $count = (clone $questions)->count();
+
+                if ($count > 0) {
+                    $questions->update([
+                        'score_weight' => $weight,
+                        'updated_at' => now(),
+                    ]);
+                    $updated += $count;
+                }
+            }
+
+            return $updated;
+        });
+
+        if ($updated === 0) {
+            return back()->with('error', 'Tidak ada soal dengan tipe yang dipilih pada ujian ini.');
+        }
+
+        return back()->with(
+            'success',
+            "Bobot berhasil diterapkan pada {$updated} soal. Hitung ulang nilai di halaman hasil jika sudah ada sesi yang selesai."
+        );
+    }
+
+    public function generateQuestions(Request $request, Exam $exam)
+    {
+        $this->own($request, $exam);
+
+        $validated = $request->validate([
+            'generation' => ['required', 'array'],
+            'generation.pilihan_ganda_count' => ['required', 'integer', 'min:0', 'max:200'],
+            'generation.pilihan_ganda_weight' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
+            'generation.pgk_count' => ['required', 'integer', 'min:0', 'max:200'],
+            'generation.benar_salah_count' => ['required', 'integer', 'min:0', 'max:200'],
+            'generation.pgk_benar_salah_weight' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
+            'generation.menjodohkan_count' => ['required', 'integer', 'min:0', 'max:200'],
+            'generation.menjodohkan_weight' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
+            'generation.esai_count' => ['required', 'integer', 'min:0', 'max:200'],
+            'generation.esai_weight' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
+        ]);
+
+        $configuration = $validated['generation'];
+        $sections = [
+            [
+                'count' => (int) $configuration['pilihan_ganda_count'],
+                'weight' => $configuration['pilihan_ganda_weight'] ?? null,
+                'types' => ['pilihan_ganda' => (int) $configuration['pilihan_ganda_count']],
+            ],
+            [
+                'count' => (int) $configuration['pgk_count'] + (int) $configuration['benar_salah_count'],
+                'weight' => $configuration['pgk_benar_salah_weight'] ?? null,
+                'types' => [
+                    'pilihan_ganda_kompleks' => (int) $configuration['pgk_count'],
+                    'benar_salah' => (int) $configuration['benar_salah_count'],
+                ],
+            ],
+            [
+                'count' => (int) $configuration['menjodohkan_count'],
+                'weight' => $configuration['menjodohkan_weight'] ?? null,
+                'types' => ['menjodohkan' => (int) $configuration['menjodohkan_count']],
+            ],
+            [
+                'count' => (int) $configuration['esai_count'],
+                'weight' => $configuration['esai_weight'] ?? null,
+                'types' => ['esai' => (int) $configuration['esai_count']],
+            ],
+        ];
+
+        $totalQuestions = array_sum(array_column($sections, 'count'));
+        $totalWeight = 0.0;
+        foreach ($sections as $section) {
+            if ($section['count'] > 0 && ($section['weight'] === null || $section['weight'] === '')) {
+                throw ValidationException::withMessages([
+                    'generation' => 'Isi bobot per soal untuk setiap bagian yang memiliki jumlah soal.',
+                ]);
+            }
+
+            $totalWeight += $section['count'] * (float) ($section['weight'] ?? 0);
+        }
+
+        if ($totalQuestions === 0) {
+            throw ValidationException::withMessages([
+                'generation' => 'Tentukan jumlah minimal satu soal sebelum membuat soal.',
+            ]);
+        }
+
+        if (abs($totalWeight - 100) >= 0.005) {
+            throw ValidationException::withMessages([
+                'generation' => 'Total bobot harus tepat 100 poin sebelum soal dapat dibuat.',
+            ]);
+        }
+
+        $connection = DB::connection('mysql_guru');
+        $generatedCount = 0;
+
+        $connection->transaction(function () use (
+            $connection,
+            $exam,
+            $sections,
+            &$generatedCount
+        ) {
+            $currentExam = $connection->table('exams')
+                ->where('exam_id', $exam->exam_id)
+                ->lockForUpdate()
+                ->first(['is_published']);
+
+            $hasActiveSessions = $connection->table('exam_sessions')
+                ->where('exam_id', $exam->exam_id)
+                ->where('status', 'berlangsung')
+                ->exists();
+            $hasAnswers = $connection->table('exam_answers')
+                ->where('exam_id', $exam->exam_id)
+                ->exists();
+
+            if ($currentExam?->is_published || $hasActiveSessions || $hasAnswers) {
+                throw ValidationException::withMessages([
+                    'generation' => 'Soal baru hanya dapat ditambahkan saat ujian belum dipublikasikan, tidak ada sesi aktif, dan belum ada jawaban siswa.',
+                ]);
+            }
+
+            $rows = [];
+            foreach ($sections as $section) {
+                $weight = (float) ($section['weight'] ?? 0);
+
+                foreach ($section['types'] as $type => $count) {
+                    for ($index = 1; $index <= $count; $index++) {
+                        $label = config('school.question_types.'.$type, $type);
+                        $rows[] = [
+                            'exam_id' => $exam->exam_id,
+                            'question_type' => $type,
+                            'question_text' => "Soal baru {$label} #{$index} - silakan lengkapi sebelum ujian digunakan.",
+                            'options' => null,
+                            'correct_answer' => null,
+                            'score_weight' => $weight,
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ];
+                    }
+                }
+            }
+
+            $connection->table('exam_questions')->insert($rows);
+            $generatedCount = count($rows);
+        });
+
+        return back()->with(
+            'success',
+            "{$generatedCount} soal baru berhasil ditambahkan. Soal yang sudah ada tetap dipertahankan. Lengkapi isi soal dan kuncinya sebelum ujian digunakan."
         );
     }
 
@@ -511,48 +700,7 @@ class ExamController extends Controller
             Storage::disk('public')->delete($imagePath);
         }
 
-        $this->syncQuestionWeights($exam);
-
         return back()->with('success', 'Soal berhasil dihapus.');
-    }
-
-    // =========================================================
-    // SINKRONISASI BOBOT SOAL
-    // =========================================================
-
-    private function syncQuestionWeights(Exam $exam): bool
-    {
-        $connection = DB::connection('mysql_guru');
-
-        $questionIds = $connection->table('exam_questions')
-            ->where('exam_id', $exam->exam_id)
-            ->orderBy('exam_question_id')
-            ->pluck('exam_question_id')
-            ->all();
-
-        $weights = ExamGrader::equalQuestionWeights(count($questionIds));
-        $changed = false;
-
-        foreach ($questionIds as $index => $questionId) {
-            $weight = $weights[$index];
-
-            $currentWeight = (float) $connection
-                ->table('exam_questions')
-                ->where('exam_question_id', $questionId)
-                ->value('score_weight');
-
-            if ($currentWeight !== $weight) {
-                $connection->table('exam_questions')
-                    ->where('exam_question_id', $questionId)
-                    ->update([
-                        'score_weight' => $weight
-                    ]);
-
-                $changed = true;
-            }
-        }
-
-        return $changed;
     }
 
     // =========================================================
@@ -567,7 +715,7 @@ class ExamController extends Controller
                 Rule::in(array_keys(config('school.question_types')))
             ],
             'question_text' => 'required|string',
-            'score_weight' => 'nullable|numeric|min:0|max:100',
+            'score_weight' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
             'image' => [
                 'nullable',
                 'image',
@@ -667,7 +815,7 @@ class ExamController extends Controller
             'correct_answer' => $key,
             'score_weight' => $request->filled('score_weight')
                 ? (float) $request->input('score_weight')
-                : 100,
+                : 1,
         ];
     }
 
@@ -695,9 +843,6 @@ class ExamController extends Controller
             'classSubjectTeacher.schoolClass.students.user',
             'questions'
         );
-
-        $weightsChanged = $this->syncQuestionWeights($exam);
-        $exam->load('questions');
 
         $sessions = $exam->sessions()
             ->with('student.user')
@@ -731,21 +876,6 @@ class ExamController extends Controller
             ($essayQuestionCount * $finishedSessions->count()) - $gradedEssayCounts->sum()
         );
 
-        if ($weightsChanged) {
-            foreach ($sessions->whereIn('status', ['selesai', 'keluar']) as $session) {
-                $grader->gradeAnswers($session);
-
-                DB::connection('mysql_guru')
-                    ->table('grades')
-                    ->where('exam_id', $exam->exam_id)
-                    ->where('students_id', $session->student_id)
-                    ->update([
-                        'score' => $grader->finalScore($session),
-                        'updated_at' => now(),
-                    ]);
-            }
-        }
-
         $examResultsView = DB::connection('mysql_guru')
             ->table('v_exam_results')
             ->where('exam_id', $exam->exam_id)
@@ -773,6 +903,45 @@ class ExamController extends Controller
             'pendingEssayCount',
             'violationSummaries'
         ));
+    }
+
+    public function recalculate(Request $request, Exam $exam, ExamGrader $grader)
+    {
+        $this->own($request, $exam);
+
+        $exam->load('classSubjectTeacher');
+        $connection = DB::connection('mysql_guru');
+        $sessions = $exam->sessions()
+            ->whereIn('status', ['selesai', 'keluar'])
+            ->get();
+
+        $connection->transaction(function () use ($connection, $exam, $sessions, $grader) {
+            foreach ($sessions as $session) {
+                $grader->gradeAnswers($session, 'mysql_guru');
+
+                $now = now();
+                $connection->table('grades')->upsert(
+                    [[
+                        'students_id' => $session->student_id,
+                        'cst_id' => $exam->cst_id,
+                        'grade_type' => $exam->exam_type,
+                        'assignment_id' => null,
+                        'exam_id' => $exam->exam_id,
+                        'score' => $grader->finalScore($session, 'mysql_guru'),
+                        'graded_by' => null,
+                        'graded_at' => $now,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]],
+                    ['students_id', 'exam_id'],
+                    ['score', 'graded_at', 'updated_at']
+                );
+            }
+        });
+
+        return redirect()
+            ->route('guru.exams.results', $exam)
+            ->with('success', "Nilai {$sessions->count()} sesi selesai berhasil dihitung ulang.");
     }
 
     public function session(Request $request, ExamSession $session)

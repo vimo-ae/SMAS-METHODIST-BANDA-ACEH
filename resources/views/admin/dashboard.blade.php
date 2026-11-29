@@ -7,7 +7,6 @@
 @php
     // Variabel dummy fallback jika data belum dikirim dari Controller
     $stats = $stats ?? ['Total Siswa' => 0, 'Total Guru' => 0, 'Total Kelas' => 0];
-    $activeSessions = $activeSessions ?? collect(); // Untuk monitoring sesi ujian
     $examMonitors = $examMonitors ?? collect();
     $recentAnnouncements = $recentAnnouncements ?? collect();
     $classes = $classes ?? collect();
@@ -76,8 +75,12 @@
                 
                 {{-- MONITORING SESI UJIAN --}}
                 <div class="portal-card mb-4">
-                    <div class="card-header-portal d-flex justify-content-between align-items-center">
-                        <h5 class="fw-bold mb-0 text-dark"><i class="bi bi-display text-accent me-2"></i> Monitoring Sesi Ujian</h5>
+                    <div class="card-header-portal exam-card-header d-flex justify-content-between align-items-center flex-wrap gap-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <span class="exam-section-icon"><i class="bi bi-display" aria-hidden="true"></i></span>
+                            <h5 class="fw-bold mb-0 text-dark">Ujian Aktif</h5>
+                            <span class="badge bg-success-subtle text-success rounded-pill">{{ $examMonitors->count() }} Aktif</span>
+                        </div>
                         <a href="{{ route('admin.monitoring.index') }}" class="small text-accent text-decoration-none">
                             Lihat Semua
                         </a>
@@ -87,62 +90,61 @@
                             <table class="table table-hover table-borderless align-middle custom-table">
                                 <thead class="text-muted-portal small border-bottom border-secondary">
                                     <tr>
-                                        <th>Kelas dan Mata Pelajaran</th>
-                                        <th class="text-center">Peserta</th>
-                                        <th>Status</th>
-                                        <th class="text-end">Aksi</th>
+                                        <th>Ujian</th>
+                                        <th>Token</th>
                                     </tr>
                                 </thead>
-                                <tbody>
-                                    @forelse($examMonitors as $exam)
-                                    @continue(!is_object($exam))
-                                    @php
-                                        $now = now();
-                                        $startAt = !empty($exam->start_time) ? \Illuminate\Support\Carbon::parse($exam->start_time) : null;
-                                        $endAt = !empty($exam->end_time) ? \Illuminate\Support\Carbon::parse($exam->end_time) : null;
-
-                                        $isUpcoming = $startAt ? $now->lt($startAt) : false;
-                                        $isFinished = $endAt ? $now->gt($endAt) : false;
-                                        $isRunning = ! $isUpcoming && ! $isFinished && (int) ($exam->running_count ?? 0) > 0;
-                                        $isOpen = ! $isUpcoming && ! $isFinished;
-                                    @endphp
+                                @if($examMonitors->isEmpty())
+                                    <tbody>
                                         <tr>
-                                            <td>
-                                                <div class="fw-semibold text-dark">{{ $exam->title }}</div>
-                                               <small class="text-muted-portal">
-                                                    {{ $exam->class_name }} · {{ $exam->subject_name ?? 'Mata Pelajaran' }}
-                                                </small>
-                                            </td>
-                                            <td class="text-center">
-                                                <span class="badge bg-secondary">{{ (int) $exam->participants_count }} siswa</span>
-                                            </td>
-                                            <td>
-                                                @if($isFinished)
-                                                    <span class="text-secondary small"><i class="bi bi-circle-fill me-1"></i> Selesai</span>
-                                                @elseif($isUpcoming)
-                                                    <span class="text-warning small"><i class="bi bi-circle-fill me-1"></i> Belum dibuka</span>
-                                                @elseif($isRunning)
-                                                    <span class="text-success small"><i class="bi bi-circle-fill me-1"></i> Berlangsung</span>
-                                                @elseif($isOpen)
-                                                    <span class="text-primary small"><i class="bi bi-circle-fill me-1"></i> Dibuka</span>
-                                                @endif
-                                            </td>
-                                            <td class="text-end">
-                                                <a href="{{ route('admin.monitoring.show', $exam->exam_id) }}" class="btn btn-sm btn-portal-primary">
-                                                    Monitoring
-                                                </a>
+                                            <td colspan="2" class="text-center py-4 text-muted-portal">
+                                                Tidak ada ujian yang sedang aktif.
                                             </td>
                                         </tr>
-                                    @empty
-                                        <tr>
-                                            <td colspan="4" class="text-center py-4 text-muted-portal">
-                                                Belum ada ujian yang dipublikasikan.
-                                            </td>
-                                        </tr>
-                                    @endforelse
-                                </tbody>
+                                    </tbody>
+                                @else
+                                    <tbody>
+                                        @foreach($examMonitors as $exam)
+                                            @if($loop->iteration === 6)
+                                    </tbody>
+                                    <tbody class="collapse dashboard-extra-exam-rows" id="dashboard-extra-exam-rows">
+                                            @endif
+                                            <tr>
+                                                <td>
+                                                    <div class="fw-semibold text-dark">{{ $exam->title }}</div>
+                                                    <small class="text-muted-portal">
+                                                        {{ $exam->class_name }} · {{ $exam->subject_name ?? 'Mata Pelajaran' }}
+                                                    </small>
+                                                </td>
+                                                <td>
+                                                    @if(!config('exam.token_enabled'))
+                                                        <span class="text-muted-portal small">Token dinonaktifkan</span>
+                                                    @elseif($exam->token)
+                                                        <code class="font-monospace fw-bold">{{ $exam->token }}</code>
+                                                    @else
+                                                        <span class="text-muted-portal small">Token belum tersedia</span>
+                                                    @endif
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                @endif
                             </table>
                         </div>
+                        @if($examMonitors->count() > 5)
+                            <div class="exam-list-footer">
+                                <button type="button"
+                                        class="exam-list-toggle"
+                                        data-bs-toggle="collapse"
+                                        data-bs-target="#dashboard-extra-exam-rows"
+                                        aria-expanded="false"
+                                        aria-controls="dashboard-extra-exam-rows">
+                                    <span class="exam-list-more">Lihat semua ({{ $examMonitors->count() }})</span>
+                                    <span class="exam-list-less">Tampilkan lebih sedikit</span>
+                                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        @endif
                     </div>
                 </div>
 
@@ -360,6 +362,50 @@
         background: #f8fafc;
         border-radius: 12px 12px 0 0;
     }
+    .exam-card-header { padding: 1.1rem 1.5rem; }
+    .exam-section-icon {
+        width: 36px;
+        height: 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 36px;
+        border-radius: 10px;
+        background: #eef2ff;
+        color: #4f46e5;
+        font-size: 1rem;
+    }
+    .exam-list-toggle .exam-list-less { display: none; }
+    .exam-list-toggle[aria-expanded="true"] .exam-list-more { display: none; }
+    .exam-list-toggle[aria-expanded="true"] .exam-list-less { display: inline; }
+    .exam-list-toggle i { transition: transform 0.2s ease; }
+    .exam-list-footer {
+        display: flex;
+        justify-content: center;
+        margin: 0 -1rem -1rem;
+        padding: 0.85rem 1rem;
+        border-top: 1px solid #e2e8f0;
+        background: #f8fafc;
+    }
+    .exam-list-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-width: 220px;
+        padding: 0.55rem 1rem;
+        border: 1px solid #c7d2fe;
+        border-radius: 999px;
+        background: #ffffff;
+        color: #4338ca;
+        font-size: 0.875rem;
+        font-weight: 600;
+        transition: background-color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .exam-list-toggle:hover { border-color: #a5b4fc; background: #eef2ff; box-shadow: 0 2px 6px rgba(79, 70, 229, 0.12); }
+    .exam-list-toggle:focus-visible { outline: 2px solid #4f46e5; outline-offset: 3px; }
+    .exam-list-toggle[aria-expanded="true"] i { transform: rotate(180deg); }
+    .dashboard-extra-exam-rows.collapse.show { display: table-row-group; }
 
     /* Badge dan Ikon Header */
     .portal-badge {

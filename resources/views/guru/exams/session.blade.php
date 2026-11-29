@@ -112,11 +112,30 @@
                     
                     <div class="space-y-2 max-h-24 overflow-y-auto pr-1">
                         @forelse($session->violations as $v)
+                            @php
+                                $type = $v->type ?? '';
+                                if ($type === 'window_blur' && str_starts_with((string) $v->detail, 'Dihentikan paksa')) {
+                                    $type = 'teacher_terminated';
+                                }
+                                $violationLabel = match ($type) {
+                                    'tab_switch' => 'Tab/aplikasi berpindah',
+                                    'window_blur' => 'Jendela kehilangan fokus',
+                                    'fullscreen_exit' => 'Keluar layar penuh',
+                                    'copy_paste' => 'Aktivitas salin/tempel',
+                                    'teacher_terminated' => 'Sesi dihentikan guru',
+                                    default => Str::headline($type ?: 'Pelanggaran ujian'),
+                                };
+                            @endphp
                             <div class="text-[11px] bg-rose-50 border border-rose-100 p-2 rounded-lg text-rose-700">
-                                <span class="font-bold">
-                                    {{ $v->occurred_at ? \Carbon\Carbon::parse($v->occurred_at)->format('H:i:s') : '-' }}
-                                </span>
-                                - {{ $v->detail ?? Str::headline($v->type ?? 'Pelanggaran ujian') }}
+                                <div class="flex items-center gap-2">
+                                    <span class="font-bold">
+                                        {{ $v->occurred_at ? \Carbon\Carbon::parse($v->occurred_at)->format('H:i:s') : '-' }}
+                                    </span>
+                                    <span class="font-bold">{{ $violationLabel }}</span>
+                                </div>
+                                @if($v->detail)
+                                    <div class="mt-1">{{ $v->detail }}</div>
+                                @endif
                             </div>
                         @empty
                             <p class="text-xs text-slate-400 font-medium text-center py-2">Tidak ada catatan pelanggaran. Siswa ini aman.</p>

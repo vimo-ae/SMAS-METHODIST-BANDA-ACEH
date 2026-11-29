@@ -19,6 +19,7 @@ class Teacher extends Model
 
     protected $fillable = [
         'nip',
+        'username',
         'specialization',
         'education_level',
         'address',
