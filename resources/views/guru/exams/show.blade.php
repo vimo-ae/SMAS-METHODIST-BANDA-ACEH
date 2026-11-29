@@ -1130,14 +1130,51 @@
         const imageUploadUrl = @json(route('guru.exams.upload-image'));
         const csrfToken = @json(csrf_token());
 
+        class ExamQuestionUploadAdapter {
+            constructor(loader, uploadUrl, token) {
+                this.loader = loader;
+                this.uploadUrl = uploadUrl;
+                this.token = token;
+                this.controller = new AbortController();
+            }
+
+            async upload() {
+                const file = await this.loader.file;
+                const formData = new FormData();
+                formData.append('upload', file);
+
+                const response = await fetch(this.uploadUrl, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': this.token,
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json',
+                    },
+                    body: formData,
+                    signal: this.controller.signal,
+                });
+
+                const data = await response.json();
+                if (!response.ok || !data.url) {
+                    throw new Error(data.message || 'Gagal mengunggah gambar soal.');
+                }
+
+                const normalizedUrl = (window.location.protocol === 'https:' && data.url.startsWith('http://'))
+                    ? data.url.replace(/^http:\/\//i, 'https://')
+                    : data.url;
+
+                return {
+                    default: normalizedUrl,
+                };
+            }
+
+            abort() {
+                this.controller.abort();
+            }
+        }
+
         window.examQuestionEditorReady = ClassicEditor
             .create(document.querySelector('#editor'), {
-                simpleUpload: {
-                    uploadUrl: imageUploadUrl,
-                    headers: {
-                        'X-CSRF-TOKEN': csrfToken
-                    }
-                },
                 toolbar: [
                     'heading', '|',
                     'bold', 'italic', 'underline', 'strikethrough', '|',
@@ -1147,6 +1184,10 @@
                 ]
             })
             .then(editor => {
+                editor.plugins.get('FileRepository').createUploadAdapter = (loader) => {
+                    return new ExamQuestionUploadAdapter(loader, imageUploadUrl, csrfToken);
+                };
+
                 editor.model.schema.extend('$text', {
                     allowAttributes: ['superscript', 'subscript']
                 });
@@ -1167,34 +1208,8 @@
                     });
                 });
 
-                window.editorInstance = editor;
-
-                document.querySelectorAll('[data-editor-format]').forEach(button => {
-                    button.addEventListener('mousedown', event => event.preventDefault());
-                    button.addEventListener('click', () => {
-                        const attribute = button.dataset.editorFormat;
-                        const selection = editor.model.document.selection;
-                        const isActive = selection.hasAttribute(attribute);
-
-                        editor.model.change(writer => {
-                            if (selection.isCollapsed) {
-                                if (isActive) {
-                                    writer.removeSelectionAttribute(attribute);
-                                } else {
-                                    writer.setSelectionAttribute(attribute, true);
-                                }
-                            } else if (isActive) {
-                                writer.removeAttribute(attribute, selection.getFirstRange());
-                            } else {
-                                writer.setAttribute(attribute, true, selection.getFirstRange());
-                            }
-                        });
-                        button.setAttribute('aria-pressed', String(!isActive));
-                    });
-                });
-
                 return editor;
-            })
+            });
             .catch(error => {
                 console.error('CKEditor Error:', error);
                 return null;
