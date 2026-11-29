@@ -3,7 +3,7 @@
         <div class="flex flex-col gap-1.5 py-0.5">
             <div>
                 <p class="text-[10px] sm:text-xs font-bold uppercase tracking-[.2em] text-[#267BB5]">Methodist Learning Space</p>
-                <h2 class="font-bold text-xl text-slate-800 leading-tight">
+                <h2 class="break-words font-bold text-xl text-slate-800 leading-tight">
                     Hasil Ujian: {{ $exam->title }}
                 </h2>
             </div>
@@ -46,6 +46,15 @@
                     {{ session('error') }}
                 </div>
             @endif
+            @if ($errors->any())
+                <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+                    <ul class="list-inside list-disc space-y-1">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
             {{-- RINGKASAN STATISTIK UJIAN (Dari View v_exam_statistics) --}}
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -86,7 +95,7 @@
                 </div>
             @endif
             
-            <div class="bg-white p-6 shadow-sm ring-1 ring-slate-200 rounded-2xl">
+            <div class="min-w-0 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-6">
                 <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h3 class="text-lg font-bold text-slate-800">Daftar Nilai Siswa</h3>
@@ -105,8 +114,8 @@
                     </div>
                 </div>
 
-                <div class="overflow-x-auto rounded-xl border border-slate-200">
-                    <table class="w-full text-left text-sm text-slate-600 whitespace-nowrap">
+                <div class="hidden overflow-x-auto rounded-xl border border-slate-200 xl:block">
+                    <table class="w-full min-w-[1050px] text-left text-sm text-slate-600 whitespace-nowrap">
                         <thead class="bg-slate-50 text-xs uppercase text-slate-700 border-b border-slate-200">
                             <tr>
                                 <th class="px-4 py-3">Nama Siswa</th>
@@ -237,6 +246,28 @@
                                         <a href="{{ route('guru.exams.session', $session->exam_session_id) }}" class="text-[11px] font-bold text-white bg-[#123B60] hover:bg-[#0B2B48] px-3 py-2 rounded-lg transition-colors inline-block">
                                             Cek Detail Jawaban
                                         </a>
+                                        @if($isFinished && $exam->isOpen())
+                                            <details class="mx-auto mt-2 w-64 max-w-full whitespace-normal text-left">
+                                                <summary class="mx-auto w-fit max-w-full cursor-pointer whitespace-normal break-words rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-800">
+                                                    Izinkan ujian ulang
+                                                </summary>
+                                                <form action="{{ route('guru.exams.allow-retake', $session->exam_session_id) }}" method="POST" class="mt-2 w-full min-w-0 max-w-full overflow-hidden whitespace-normal rounded-lg border border-slate-200 bg-white p-3" onsubmit="return confirm('Buka ulang sesi ujian untuk siswa ini? Jawaban tersimpan akan dipertahankan dan waktu ujian dimulai ulang.');">
+                                                    @csrf
+                                                    <p class="mb-2 whitespace-normal break-words text-[10px] leading-relaxed text-slate-600">
+                                                        Hanya untuk siswa ini. Jawaban tetap tersimpan dan waktu dimulai ulang. Strike sesi lama direset; catatannya tetap ada di log audit.
+                                                    </p>
+                                                    <label for="retake-reason-{{ $session->exam_session_id }}" class="mb-1 block text-[10px] font-semibold text-slate-700">
+                                                        Alasan persetujuan
+                                                    </label>
+                                                    <input id="retake-reason-{{ $session->exam_session_id }}" name="reason" type="text" minlength="5" maxlength="255" required
+                                                           class="block w-full min-w-0 max-w-full rounded-md border-slate-300 text-xs shadow-sm focus:border-amber-500 focus:ring-amber-500"
+                                                           placeholder="Contoh: pelanggaran terdeteksi keliru">
+                                                    <button type="submit" class="mt-2 w-full rounded-md bg-amber-600 px-3 py-2 text-[11px] font-bold text-white transition hover:bg-amber-700">
+                                                        Setujui ujian ulang
+                                                    </button>
+                                                </form>
+                                            </details>
+                                        @endif
                                     </td>
                                     
                                 </tr>
@@ -256,6 +287,120 @@
                             @endforelse
                         </tbody>
                     </table>
+                </div>
+
+                <div class="space-y-3 xl:hidden">
+                    @forelse($sessions as $session)
+                        @php
+                            $res = isset($examResultsView) ? $examResultsView->get($session->exam_session_id) : null;
+                            $finalScore = $res ? (float) $res->final_score : 0;
+                            $isFinished = in_array($session->status, ['selesai', 'keluar'], true);
+                            $waktuSelesai = $session->finished_at ?? ($isFinished ? $session->updated_at : null);
+                            $gradedEssayCount = (int) $gradedEssayCounts->get($session->student_id, 0);
+                        @endphp
+                        <article class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                            <div class="flex min-w-0 items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <h4 class="break-words font-bold text-slate-800">
+                                        {{ $session->student->user->name ?? 'Anonim' }}
+                                    </h4>
+                                    <p class="mt-1 break-all text-[11px] text-slate-500">
+                                        NIS {{ $session->student_id }} <span class="text-slate-300">·</span>
+                                        NISN {{ $session->student->nisn ?? '-' }}
+                                    </p>
+                                </div>
+                                <div class="shrink-0 text-right">
+                                    <div class="text-xl font-extrabold {{ $finalScore >= $exam->pass_score ? 'text-[#123B60]' : 'text-rose-600' }}">
+                                        {{ number_format($finalScore, 2) }}
+                                    </div>
+                                    @if($isFinished)
+                                        <span class="text-[10px] font-bold {{ $finalScore >= $exam->pass_score ? 'text-emerald-700' : 'text-rose-700' }}">
+                                            {{ $finalScore >= $exam->pass_score ? 'TUNTAS' : 'REMEDIAL' }}
+                                        </span>
+                                    @else
+                                        <span class="text-[10px] font-semibold text-slate-400">Belum final</span>
+                                    @endif
+                                </div>
+                            </div>
+
+                            <div class="mt-3 flex flex-wrap gap-1.5">
+                                @if($session->status === 'selesai')
+                                    <span class="rounded-md bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">Selesai</span>
+                                @elseif($session->status === 'keluar')
+                                    <span class="rounded-md bg-rose-100 px-2 py-1 text-[10px] font-bold text-rose-700">Dikeluarkan</span>
+                                @else
+                                    <span class="rounded-md bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-700">Berlangsung</span>
+                                @endif
+
+                                <span class="rounded-md px-2 py-1 text-[10px] font-bold {{ $session->violations_count > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-500' }}">
+                                    {{ $session->violations_count }} pelanggaran
+                                </span>
+
+                                @if($essayQuestionCount > 0)
+                                    <span class="rounded-md px-2 py-1 text-[10px] font-bold {{ $gradedEssayCount >= $essayQuestionCount ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700' }}">
+                                        Esai {{ $gradedEssayCount }}/{{ $essayQuestionCount }}
+                                    </span>
+                                @else
+                                    <span class="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-500">Tanpa esai</span>
+                                @endif
+                            </div>
+
+                            <dl class="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-xs">
+                                <div class="min-w-0">
+                                    <dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Mulai</dt>
+                                    <dd class="mt-0.5 font-semibold text-slate-700">{{ $session->started_at ? \Carbon\Carbon::parse($session->started_at)->format('H:i:s') : '-' }}</dd>
+                                </div>
+                                <div class="min-w-0">
+                                    <dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Selesai</dt>
+                                    <dd class="mt-0.5 font-semibold text-slate-700">{{ $waktuSelesai ? \Carbon\Carbon::parse($waktuSelesai)->format('H:i:s') : '-' }}</dd>
+                                </div>
+                                @if($isFinished && $session->started_at && $waktuSelesai)
+                                    <div class="col-span-2 border-t border-slate-200 pt-2">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Durasi</dt>
+                                        <dd class="mt-0.5 font-semibold text-slate-700">
+                                            @php
+                                                $durasiDetik = max(0, (int) \Carbon\Carbon::parse($session->started_at)->diffInSeconds(\Carbon\Carbon::parse($waktuSelesai)));
+                                            @endphp
+                                            {{ intdiv($durasiDetik, 60) }} menit {{ $durasiDetik % 60 }} detik
+                                        </dd>
+                                    </div>
+                                @endif
+                            </dl>
+
+                            <div class="mt-3 flex min-w-0 flex-col gap-2">
+                                <a href="{{ route('guru.exams.session', $session->exam_session_id) }}"
+                                   class="inline-flex min-h-10 items-center justify-center rounded-lg bg-[#123B60] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#0B2B48]">
+                                    Cek Detail Jawaban
+                                </a>
+                                @if($isFinished && $exam->isOpen())
+                                    <details class="min-w-0 whitespace-normal">
+                                        <summary class="mx-auto w-fit max-w-full cursor-pointer whitespace-normal break-words rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-center text-xs font-bold text-amber-800">
+                                            Izinkan ujian ulang
+                                        </summary>
+                                        <form action="{{ route('guru.exams.allow-retake', $session->exam_session_id) }}" method="POST" class="mt-2 w-full min-w-0 max-w-full overflow-hidden whitespace-normal rounded-lg border border-slate-200 bg-white p-3" onsubmit="return confirm('Buka ulang sesi ujian untuk siswa ini? Jawaban tersimpan akan dipertahankan dan waktu ujian dimulai ulang.');">
+                                            @csrf
+                                            <p class="mb-2 whitespace-normal break-words text-[11px] leading-relaxed text-slate-600">
+                                                Jawaban tetap tersimpan; waktu dimulai ulang. Strike sesi lama direset dan catatannya tetap ada di log audit.
+                                            </p>
+                                            <label for="retake-reason-mobile-{{ $session->exam_session_id }}" class="mb-1 block text-[11px] font-semibold text-slate-700">
+                                                Alasan persetujuan
+                                            </label>
+                                            <input id="retake-reason-mobile-{{ $session->exam_session_id }}" name="reason" type="text" minlength="5" maxlength="255" required
+                                                   class="block w-full min-w-0 rounded-md border-slate-300 text-xs shadow-sm focus:border-amber-500 focus:ring-amber-500"
+                                                   placeholder="Contoh: deteksi pelanggaran keliru">
+                                            <button type="submit" class="mt-2 min-h-10 w-full rounded-md bg-amber-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-amber-700">
+                                                Setujui ujian ulang
+                                            </button>
+                                        </form>
+                                    </details>
+                                @endif
+                            </div>
+                        </article>
+                    @empty
+                        <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">
+                            Belum ada siswa yang mengerjakan ujian ini.
+                        </div>
+                    @endforelse
                 </div>
             </div>
 

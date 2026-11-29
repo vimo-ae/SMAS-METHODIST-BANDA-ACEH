@@ -91,7 +91,10 @@
                                 <td class="ps-4 text-center text-muted-portal">{{ $idx + 1 }}</td>
                                 <td>
                                     <div class="fw-bold text-dark">{{ $cst->subject->name ?? '-' }}</div>
-                                    <small class="text-muted-portal">Kode: <code>{{ $cst->subject_code ?? '-' }}</code> · CST #{{ $enr->cst_id }}</small>
+                                    <small class="text-muted-portal">
+                                        Kode Mapel: <code>{{ $cst->subject_code ?? '-' }}</code>
+                                        · Kode Kelas: <code>{{ $cst->join_code ?? '-' }}</code>
+                                    </small>
                                 </td>
                                 <td>
                                     <div class="fw-medium text-dark">{{ $cst->schoolClass->name ?? '-' }}</div>

@@ -132,6 +132,13 @@ class ClassEnrollmentController extends Controller
             ClassEnrollment::on('mysql_admin')->create($v + [
                 'academic_year' => $cst->academic_year,
             ]);
+            $this->syncClassMembership(
+                $v['students_id'],
+                $cst->cst_id,
+                $v['status'],
+                $v['enrolled_at'] ?? null,
+                $v['left_at'] ?? null
+            );
             $this->syncCurrentClass($v['students_id'], $cst, $v['status']);
         });
 
@@ -183,6 +190,7 @@ class ClassEnrollmentController extends Controller
                     'enrolled_at'   => now()->toDateString(),
                     'academic_year' => $cst->academic_year,
                 ]);
+                $this->syncClassMembership($nis, $cst->cst_id, 'aktif', now()->toDateString());
             }
         });
 
@@ -226,8 +234,21 @@ class ClassEnrollmentController extends Controller
 
         $cst = ClassSubjectTeacher::on('mysql_admin')->findOrFail($v['cst_id']);
 
-        DB::connection('mysql_admin')->transaction(function () use ($v, $cst, $enrollment) {
+        $previousCstId = $enrollment->cst_id;
+
+        DB::connection('mysql_admin')->transaction(function () use ($v, $cst, $enrollment, $previousCstId) {
+            if ((string) $previousCstId !== (string) $cst->cst_id) {
+                $this->syncClassMembership($enrollment->students_id, $previousCstId, 'pindah');
+            }
+
             $enrollment->update($v + ['academic_year' => $cst->academic_year]);
+            $this->syncClassMembership(
+                $enrollment->students_id,
+                $cst->cst_id,
+                $v['status'],
+                $v['enrolled_at'] ?? null,
+                $v['left_at'] ?? null
+            );
             $this->syncCurrentClass($enrollment->students_id, $cst, $v['status']);
         });
 
@@ -269,6 +290,7 @@ class ClassEnrollmentController extends Controller
                     ];
                 }
 
+                $this->syncClassMembership($enrollment->students_id, $enrollment->cst_id, 'pindah');
                 $enrollment->delete();
 
                 return ['status' => 'ok', 'nis' => $enrollment->students_id];
@@ -338,5 +360,39 @@ class ClassEnrollmentController extends Controller
                 ->where('nis', $nis)
                 ->update(['class_id' => $cst->class_id]);
         }
+    }
+
+    private function syncClassMembership(
+        int|string $nis,
+        int|string $cstId,
+        string $status,
+        ?string $enrolledAt = null,
+        ?string $leftAt = null
+    ): void {
+        $connection = DB::connection('mysql_admin');
+        $now = now();
+
+        if ($status === 'aktif') {
+            $connection->table('cst_students')->upsert([[
+                'cst_id' => $cstId,
+                'students_id' => $nis,
+                'status' => 'aktif',
+                'joined_at' => $enrolledAt ?? $now,
+                'left_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]], ['cst_id', 'students_id'], ['status', 'left_at', 'updated_at']);
+
+            return;
+        }
+
+        $connection->table('cst_students')
+            ->where('cst_id', $cstId)
+            ->where('students_id', $nis)
+            ->update([
+                'status' => $status === 'lulus' ? 'selesai' : 'keluar',
+                'left_at' => $leftAt ?? $now,
+                'updated_at' => $now,
+            ]);
     }
 }

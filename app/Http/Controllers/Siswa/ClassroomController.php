@@ -16,7 +16,7 @@ class ClassroomController extends Controller
     public function index(Request $request)
     {
         $student = $request->user()->student;
-        $joined = $student->joinedClasses()
+        $joined = $student->activeJoinedClasses()
             ->with('subject', 'teacher.user', 'schoolClass')
             ->withCount(['materials', 'assignments', 'exams' => function ($query) {
                 $query->where('is_published', true);
@@ -38,7 +38,11 @@ class ClassroomController extends Controller
         if ((int) $cst->class_id !== (int) $student->class_id) {
             return back()->with('error', 'Kelas ini bukan untuk kelas Anda.');
         }
-        $student->joinedClasses()->syncWithoutDetaching([$cst->cst_id => ['joined_at' => now()]]);
+        $student->joinedClasses()->syncWithoutDetaching([$cst->cst_id => [
+            'status' => 'aktif',
+            'joined_at' => now(),
+            'left_at' => null,
+        ]]);
 
         return redirect()->route('siswa.classes.show', $cst)->with('success', 'Berhasil bergabung ke kelas '.$cst->label());
     }

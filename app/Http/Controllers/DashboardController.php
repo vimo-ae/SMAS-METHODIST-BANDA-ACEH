@@ -66,11 +66,11 @@ class DashboardController extends Controller
     private function siswa($user): array
     {
         $student = $user->student;
-        $cstIds = $student->joinedClasses()->pluck('class_subject_teacher.cst_id');
+        $cstIds = $student->activeJoinedClasses()->pluck('class_subject_teacher.cst_id');
 
         return [
             'student' => $student->load('schoolClass'),
-            'joined' => $student->joinedClasses()->with('subject')->get(),
+            'joined' => $student->activeJoinedClasses()->with('subject')->get(),
             'upcomingExams' => Exam::with('classSubjectTeacher.subject')->whereIn('cst_id', $cstIds)
                 ->where('is_published', true)->where('end_time', '>=', now())->orderBy('start_time')->take(5)->get(),
             'dueAssignments' => Assignment::with('classSubjectTeacher.subject')->whereIn('cst_id', $cstIds)

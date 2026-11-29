@@ -11,7 +11,7 @@ class ExamSession extends Model
 
     protected $fillable = [
         'exam_id', 'student_id', 'token',
-        'started_at', 'finished_at', 'left_at', 'status',
+        'started_at', 'violation_start_id', 'finished_at', 'left_at', 'status',
     ];
 
     protected static function booted(): void

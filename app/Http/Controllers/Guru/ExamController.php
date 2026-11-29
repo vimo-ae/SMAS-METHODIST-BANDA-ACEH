@@ -11,7 +11,9 @@ use App\Services\Access;
 use App\Services\ExamGrader;
 use App\Services\ExamTokenService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -846,7 +848,8 @@ class ExamController extends Controller
 
         $sessions = $exam->sessions()
             ->with('student.user')
-            ->withCount('violations')
+            ->withCount(['violations' => fn ($query) => $query
+                ->whereRaw('exam_violations.exam_violation_id > COALESCE(exam_sessions.violation_start_id, 0)')])
             ->get()
             ->keyBy('student_id');
 
@@ -967,6 +970,79 @@ class ExamController extends Controller
             'exam',
             'answers'
         ));
+    }
+
+    public function allowRetake(Request $request, ExamSession $session)
+    {
+        $validated = $request->validate([
+            'reason' => 'required|string|min:5|max:255',
+        ], [
+            'reason.required' => 'Alasan mengizinkan ujian ulang wajib diisi.',
+            'reason.min' => 'Alasan minimal 5 karakter.',
+            'reason.max' => 'Alasan maksimal 255 karakter.',
+        ]);
+
+        $exam = Exam::on('mysql_guru')
+            ->with('classSubjectTeacher')
+            ->findOrFail($session->exam_id);
+
+        Access::authorizeTeacher($request->user(), $exam->classSubjectTeacher);
+        abort_unless($exam->isOpen(), 422, 'Ujian harus masih aktif untuk mengizinkan ujian ulang.');
+
+        $connection = DB::connection('mysql_guru');
+        $teacherNip = $request->user()->teacher->nip;
+        $reopenedAt = now();
+
+        $connection->transaction(function () use ($connection, $exam, $session, $reopenedAt) {
+            $lockedSession = $connection->table('exam_sessions')
+                ->where('exam_session_id', $session->exam_session_id)
+                ->lockForUpdate()
+                ->first();
+
+            abort_unless($lockedSession, 404, 'Sesi ujian tidak ditemukan.');
+            abort_unless(
+                in_array($lockedSession->status, ['selesai', 'keluar'], true),
+                422,
+                'Ujian ulang hanya dapat diizinkan untuk sesi yang sudah berakhir.'
+            );
+
+            $violationStartId = $connection->table('exam_violations')
+                ->where('exam_session_id', $session->exam_session_id)
+                ->max('exam_violation_id');
+
+            $connection->table('grades')
+                ->where('exam_id', $exam->exam_id)
+                ->where('students_id', $lockedSession->student_id)
+                ->delete();
+
+            $updated = $connection->table('exam_sessions')
+                ->where('exam_session_id', $session->exam_session_id)
+                ->whereIn('status', ['selesai', 'keluar'])
+                ->update([
+                    'status' => 'berlangsung',
+                    'started_at' => $reopenedAt,
+                    'violation_start_id' => $violationStartId,
+                    'finished_at' => null,
+                    'left_at' => null,
+                    'token' => Str::random(40),
+                    'updated_at' => $reopenedAt,
+                ]);
+
+            abort_unless($updated === 1, 409, 'Sesi berubah saat diproses. Muat ulang halaman dan coba lagi.');
+        });
+
+        Log::notice('Guru mengizinkan ujian ulang untuk siswa.', [
+            'teacher_nip' => $teacherNip,
+            'exam_id' => $exam->exam_id,
+            'exam_session_id' => $session->exam_session_id,
+            'student_id' => $session->student_id,
+            'reason' => $validated['reason'],
+        ]);
+        Cache::forget('activity_log_summary');
+
+        return redirect()
+            ->route('guru.exams.results', $exam)
+            ->with('success', 'Sesi dibuka ulang. Jawaban tetap tersimpan, waktu ujian dimulai ulang, dan pelanggaran lama tetap tercatat tetapi tidak dihitung pada sesi baru. Minta siswa memuat ulang halaman ujian.');
     }
 
     public function gradeEssay(Request $request, ExamSession $session)

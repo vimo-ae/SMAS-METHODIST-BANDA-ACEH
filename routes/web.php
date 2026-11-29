@@ -285,6 +285,9 @@ Route::middleware(['auth', 'role:guru'])->group(function () {
         Route::get('/session/{session}', [GuruExam::class, 'session'])
             ->name('session');
 
+        Route::post('/session/{session}/allow-retake', [GuruExam::class, 'allowRetake'])
+            ->name('allow-retake');
+
         // Koreksi esai
         Route::patch('/session/{session}/grade-essay', [GuruExam::class, 'gradeEssay'])
             ->name('grade-essay');

@@ -100,7 +100,7 @@ class ActivityLogController extends Controller
                 $rows = $conn->table('v_all_logs')
                     ->selectRaw(
                         "source_table,
-                         COUNT(*) AS total,x    
+                         COUNT(*) AS total,
                          COALESCE(SUM(log_action = 'INSERT'), 0) AS ins,
                          COALESCE(SUM(log_action = 'UPDATE_AFTER'), 0) AS upd,
                          COALESCE(SUM(log_action = 'DELETE'), 0) AS del,
@@ -351,13 +351,23 @@ class ActivityLogController extends Controller
                     $table       = $row->source_table;
                     $meta        = self::TABLES[$table] ?? ['Sistem', ucfirst($table), []];
                     $summaryCols = $meta[2];
+                    $highlightCols = $table === 'exam_sessions'
+                        ? ['exam_session_id', 'student_id', 'status']
+                        : array_slice($summaryCols, 0, 2);
                     $data        = json_decode((string) ($row->row_data ?? '{}'), true) ?: [];
 
                     $highlights = [];
-                    foreach (array_slice($summaryCols, 0, 2) as $col) {
+                    foreach ($highlightCols as $col) {
                         if (isset($data[$col]) && $data[$col] !== null) {
                             $highlights[] = "{$col}: {$data[$col]}";
                         }
+                    }
+                    if (
+                        $table === 'exam_sessions' &&
+                        $row->log_action === 'UPDATE_AFTER' &&
+                        ($data['status'] ?? null) === 'berlangsung'
+                    ) {
+                        array_unshift($highlights, 'Sesi ujian dibuka ulang');
                     }
                     if (empty($highlights) && !empty($row->record_id)) {
                         $highlights[] = "ID: {$row->record_id}";

@@ -24,7 +24,7 @@ class DashboardController extends Controller
 
         if ($student) {
             // Rombel kelas/mata pelajaran yang diikuti siswa
-            $joinedClasses = $student->joinedClasses()
+            $joinedClasses = $student->activeJoinedClasses()
                 ->with(['subject', 'teacher.user', 'schoolClass'])
                 ->withCount([
                     'materials',
