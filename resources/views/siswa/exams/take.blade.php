@@ -710,6 +710,9 @@
     const TOKEN     = @json($token);
     const MAX_VIOL  = {{ (int) $maxViolations }};
     const CSRF      = document.querySelector('meta[name="csrf-token"]').content;
+    const SEED      = {{ (int) $session->exam_session_id }};
+    const SHUFFLE_QUESTIONS = @json((bool) $exam->shuffle_questions);
+    const SHUFFLE_OPTIONS   = @json((bool) $exam->shuffle_options);
 
     const URL_ANSWER    = @json(route('siswa.exams.answer', $exam));
     const URL_VIOLATION = @json(route('siswa.exams.violation', $exam));
@@ -736,6 +739,37 @@
             q.options = obj;
         }
     });
+
+    function rng(seed) {
+        let value = seed >>> 0;
+        return function () {
+            value = (value + 0x6D2B79F5) | 0;
+            let result = Math.imul(value ^ (value >>> 15), 1 | value);
+            result = (result + Math.imul(result ^ (result >>> 7), 61 | result)) ^ result;
+            return ((result ^ (result >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
+    function shuffled(items, seed) {
+        const random = rng(seed);
+        const result = items.slice();
+        for (let i = result.length - 1; i > 0; i--) {
+            const j = Math.floor(random() * (i + 1));
+            [result[i], result[j]] = [result[j], result[i]];
+        }
+        return result;
+    }
+
+    function orderedEntries(entries, q) {
+        return SHUFFLE_OPTIONS
+            ? shuffled(entries, SEED + Number(q.id))
+            : entries;
+    }
+
+    if (SHUFFLE_QUESTIONS) {
+        const shuffledQuestions = shuffled(QUESTIONS, SEED);
+        QUESTIONS.splice(0, QUESTIONS.length, ...shuffledQuestions);
+    }
 
     let current = 0;
     let finishing = false;
@@ -886,7 +920,7 @@
 
     function renderPg(q) {
         const list = el('div', 'option-list');
-        Object.entries(q.options || {}).forEach(([key, text]) => {
+        orderedEntries(Object.entries(q.options || {}), q).forEach(([key, text]) => {
             const label = el('label', 'option' + (answers[q.id] === key ? ' is-selected' : ''));
             const input = document.createElement('input');
             input.type = 'radio'; input.name = 'q' + q.id; input.checked = answers[q.id] === key;
@@ -908,7 +942,7 @@
         hint.style.marginBottom = '10px';
         const wrap = el('div');
         wrap.appendChild(hint);
-        Object.entries(q.options || {}).forEach(([key, text]) => {
+        orderedEntries(Object.entries(q.options || {}), q).forEach(([key, text]) => {
             const chosen = Array.isArray(answers[q.id]) && answers[q.id].includes(key);
             const label = el('label', 'option' + (chosen ? ' is-selected' : ''));
             const input = document.createElement('input');
@@ -930,7 +964,8 @@
     function renderBenarSalah(q) {
         const list = el('div', 'option-list');
         const cur = Array.isArray(answers[q.id]) ? answers[q.id] : [];
-        (q.options || []).forEach((text, i) => {
+        const statementEntries = (q.options || []).map((text, i) => [i, text]);
+        orderedEntries(statementEntries, q).forEach(([i, text]) => {
             const row = el('div', 'option');
             row.style.cssText = 'cursor:default; flex-wrap:wrap; justify-content:space-between;';
             const t = el('span', '', text);
@@ -968,7 +1003,7 @@
 
         const right = el('div', 'save-status');
         right.style.cssText = 'margin-bottom:12px; line-height:1.8;';
-        Object.entries(opt.right || {}).forEach(([k, t]) => {
+        orderedEntries(Object.entries(opt.right || {}), q).forEach(([k, t]) => {
             right.appendChild(el('div', '', k + '. ' + t));
         });
         wrap.appendChild(right);
