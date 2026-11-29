@@ -1201,40 +1201,78 @@
     };
 
     // ---------- Pelanggaran (HOLLYWOOD / SCI-FI CINEMATIC) ----------
-    const FOCUS_VIOLATION_GRACE_SECONDS = 30;
-    const FOCUS_VIOLATION_GRACE_MS = FOCUS_VIOLATION_GRACE_SECONDS * 1000;
-    let lastViolationAt = 0;
+    const FOCUS_VIOLATION_COOLDOWN_SECONDS = 30;
+    const FOCUS_VIOLATION_COOLDOWN_MS = FOCUS_VIOLATION_COOLDOWN_SECONDS * 1000;
+    let lastFocusViolationAt = 0;
     let resumeCountdownInterval = null;
-    let pendingFocusViolationTimer = null;
+    let focusViolationInterval = null;
+    let activeFocusViolation = null;
 
-    function clearPendingFocusViolation() {
-        if (pendingFocusViolationTimer !== null) {
-            clearTimeout(pendingFocusViolationTimer);
-            pendingFocusViolationTimer = null;
-        }
+    function focusViolationStillActive() {
+        return document.hidden || !document.hasFocus() || !document.fullscreenElement;
     }
 
-    function scheduleFocusViolation(type, detail) {
-        if (!examStarted || finishing || pendingFocusViolationTimer !== null) return;
+    function clearActiveFocusViolation() {
+        if (activeFocusViolation === null) return;
+        if (focusViolationStillActive()) return;
 
-        pendingFocusViolationTimer = setTimeout(() => {
-            pendingFocusViolationTimer = null;
+        const incident = activeFocusViolation;
+        if (Date.now() - lastFocusViolationAt >= FOCUS_VIOLATION_COOLDOWN_MS) {
+            lastFocusViolationAt = Date.now();
+            reportViolation(
+                incident.type,
+                incident.detail + ' (berlanjut setelah ' + FOCUS_VIOLATION_COOLDOWN_SECONDS + ' detik).'
+            );
+        }
 
-            const focusWasLost = document.hidden || !document.hasFocus();
-            const fullscreenWasExited = !document.hidden && document.hasFocus() && !document.fullscreenElement;
-            const violationPersisted = type === 'fullscreen_exit' ? fullscreenWasExited : focusWasLost;
+        if (focusViolationInterval !== null) {
+            clearInterval(focusViolationInterval);
+            focusViolationInterval = null;
+        }
+        activeFocusViolation = null;
+    }
 
-            if (violationPersisted) {
-                reportViolation(type, detail + ' (' + FOCUS_VIOLATION_GRACE_SECONDS + ' detik).');
+    function handleFocusViolation(type, detail) {
+        if (!examStarted || finishing || activeFocusViolation !== null) return;
+
+        activeFocusViolation = { type: type, detail: detail };
+
+        if (Date.now() - lastFocusViolationAt >= FOCUS_VIOLATION_COOLDOWN_MS) {
+            lastFocusViolationAt = Date.now();
+            reportViolation(type, detail);
+        }
+
+        focusViolationInterval = setInterval(() => {
+            if (!examStarted || finishing) {
+                clearInterval(focusViolationInterval);
+                focusViolationInterval = null;
+                activeFocusViolation = null;
+                return;
             }
-        }, FOCUS_VIOLATION_GRACE_MS);
+
+            if (activeFocusViolation === null) {
+                clearInterval(focusViolationInterval);
+                focusViolationInterval = null;
+                return;
+            }
+
+            if (!focusViolationStillActive()) {
+                clearActiveFocusViolation();
+                return;
+            }
+
+            if (Date.now() - lastFocusViolationAt >= FOCUS_VIOLATION_COOLDOWN_MS) {
+                lastFocusViolationAt = Date.now();
+                reportViolation(
+                    activeFocusViolation.type,
+                    activeFocusViolation.detail + ' (berlanjut setelah ' + FOCUS_VIOLATION_COOLDOWN_SECONDS + ' detik).'
+                );
+            }
+        }, 1000);
     }
 
     async function reportViolation(type, detail) {
         if (!examStarted || finishing) return;
-        const now = Date.now();
-        if (now - lastViolationAt < 800) return; // cegah duplikasi instan dari multiple event blur/hide
-        lastViolationAt = now;
 
         try {
             const res = await fetch(URL_VIOLATION, {
@@ -1248,6 +1286,7 @@
             }
             const d = await res.json();
             $('v-count').textContent = d.count;
+            if (!d.recorded) return;
 
             // Re-trigger Red Alert Vignette Flash
             const screenOverlay = $('screen-alarm-overlay');
@@ -1386,24 +1425,22 @@
 
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
-            scheduleFocusViolation('tab_switch', 'Halaman ujian tidak terlihat');
+            handleFocusViolation('tab_switch', 'Halaman ujian tidak terlihat');
         } else {
-            clearPendingFocusViolation();
+            clearActiveFocusViolation();
         }
     });
     window.addEventListener('blur', () => {
-        scheduleFocusViolation('window_blur', 'Jendela ujian kehilangan fokus');
+        handleFocusViolation('window_blur', 'Jendela ujian kehilangan fokus');
     });
     window.addEventListener('focus', () => {
-        if (!document.hidden) clearPendingFocusViolation();
+        clearActiveFocusViolation();
     });
     document.addEventListener('fullscreenchange', () => {
         if (!document.fullscreenElement) {
-            if (!document.hidden && document.hasFocus()) {
-                scheduleFocusViolation('fullscreen_exit', 'Mode layar penuh ditinggalkan');
-            }
-        } else if (!document.hidden && document.hasFocus()) {
-            clearPendingFocusViolation();
+            handleFocusViolation('fullscreen_exit', 'Mode layar penuh ditinggalkan');
+        } else {
+            clearActiveFocusViolation();
         }
     });
     ['copy', 'cut', 'paste'].forEach((ev) => {
