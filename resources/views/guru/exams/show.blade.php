@@ -706,12 +706,12 @@
                         <!-- 4. MENJODOHKAN -->
                         <div x-show="type === 'menjodohkan'" class="space-y-4" x-cloak>
                             <div class="space-y-2">
-                                <div class="flex items-center justify-between">
+                                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                     <label class="text-xs font-bold text-slate-700 uppercase tracking-wide">Daftar Pilihan Jawaban Kanan (Target)</label>
                                     <button type="button" @click="addMatchRight()" class="text-xs font-bold text-[#123B60] hover:underline">+ Tambah Opsi Kanan</button>
                                 </div>
                                 <template x-for="(rText, rIdx) in matchRight" :key="rIdx">
-                                    <div class="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50/60 p-2">
+                                    <div class="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50/60 p-2.5">
                                         <input type="text" x-model="matchRight[rIdx]" placeholder="Opsi jawaban..." class="w-full rounded-lg border-blue-200 bg-white text-xs">
                                         <button type="button" @click="removeMatchRight(rIdx)" x-show="matchRight.length > 1" class="text-rose-500 text-xs font-bold px-2" aria-label="Hapus opsi jawaban">&times;</button>
                                     </div>
@@ -719,20 +719,27 @@
                             </div>
 
                             <div class="space-y-2 pt-3 border-t border-slate-200">
-                                <div class="flex items-center justify-between">
+                                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                     <label class="text-xs font-bold text-slate-700 uppercase tracking-wide">Daftar Pernyataan Kiri (Premis) dan Kunci Target</label>
                                     <button type="button" @click="addMatchLeft()" class="text-xs font-bold text-[#123B60] hover:underline">+ Tambah Premis Kiri</button>
                                 </div>
                                 <template x-for="(lItem, lIdx) in matchLeft" :key="lIdx">
-                                    <div class="grid gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-[minmax(0,1fr)_auto_minmax(180px,0.8fr)_auto] sm:items-center">
-                                        <input type="text" x-model="lItem.text" placeholder="Pernyataan..." class="w-full rounded-lg border-slate-300 text-xs">
-                                        <span class="hidden text-xs font-bold text-slate-400 sm:block" aria-hidden="true">pasangkan dengan</span>
-                                        <select x-model.number="lItem.target" class="w-full rounded-lg border-[#9DC3DE] bg-[#F4F9FC] text-xs font-bold text-[#123B60]">
-                                            <template x-for="(rText, rIdx) in matchRight" :key="rIdx">
-                                                <option :value="rIdx + 1" x-text="rText || ('Opsi ' + (rIdx + 1))"></option>
-                                            </template>
-                                        </select>
-                                        <button type="button" @click="removeMatchLeft(lIdx)" x-show="matchLeft.length > 1" class="justify-self-end text-rose-500 text-xs font-bold px-2" aria-label="Hapus pernyataan">&times;</button>
+                                    <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                                        <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(180px,0.8fr)_auto] sm:items-end">
+                                            <label class="text-[11px] font-bold text-slate-500">
+                                                Pernyataan
+                                                <input type="text" x-model="lItem.text" placeholder="Pernyataan..." class="mt-1 w-full rounded-lg border-slate-300 text-xs">
+                                            </label>
+                                            <label class="text-[11px] font-bold text-slate-500">
+                                                Pasangkan dengan
+                                                <select x-model.number="lItem.target" class="mt-1 w-full rounded-lg border-[#9DC3DE] bg-[#F4F9FC] text-xs font-bold text-[#123B60]">
+                                                    <template x-for="(rText, rIdx) in matchRight" :key="rIdx">
+                                                        <option :value="rIdx + 1" x-text="rText || ('Opsi ' + (rIdx + 1))"></option>
+                                                    </template>
+                                                </select>
+                                            </label>
+                                            <button type="button" @click="removeMatchLeft(lIdx)" x-show="matchLeft.length > 1" class="mt-1 rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-600 sm:mt-0" aria-label="Hapus pernyataan">Hapus</button>
+                                        </div>
                                     </div>
                                 </template>
                             </div>
