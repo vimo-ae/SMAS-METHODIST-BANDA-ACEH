@@ -19,9 +19,9 @@ class ForumController extends Controller
             $query->whereHas('classSubjectTeacher', fn ($q) => $q->where('teacher_id', $user->teacher->nip));
             $csts = ClassSubjectTeacher::with('subject', 'schoolClass')->where('teacher_id', $user->teacher->nip)->get();
         } elseif ($user->isSiswa()) {
-            $ids = $user->student->joinedClasses()->pluck('class_subject_teacher.cst_id');
+            $ids = $user->student->activeJoinedClasses()->pluck('class_subject_teacher.cst_id');
             $query->whereIn('cst_id', $ids);
-            $csts = $user->student->joinedClasses()->with('subject', 'schoolClass')->get();
+            $csts = $user->student->activeJoinedClasses()->with('subject', 'schoolClass')->get();
         } else {
             $csts = collect();
         }

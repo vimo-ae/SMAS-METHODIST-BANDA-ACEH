@@ -39,7 +39,7 @@ class ProfileController extends Controller
 
         if ($isStudent && $student) {
             $student->load(['schoolClass']);
-            $classes = $student->joinedClasses()
+            $classes = $student->activeJoinedClasses()
                 ->with(['subject', 'schoolClass', 'teacher.user'])
                 ->get();
 

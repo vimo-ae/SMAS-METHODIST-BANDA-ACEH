@@ -22,7 +22,7 @@ class ExamController extends Controller
         $student = $request->user()->student;
         abort_unless($exam->is_published, 404);
         abort_unless(
-            $student->joinedClasses()->where('class_subject_teacher.cst_id', $exam->cst_id)->exists(),
+            $student->activeJoinedClasses()->where('class_subject_teacher.cst_id', $exam->cst_id)->exists(),
             403, 'Bergabunglah ke kelas mata pelajaran ini terlebih dahulu.'
         );
 
@@ -41,7 +41,7 @@ class ExamController extends Controller
     public function index(Request $request)
     {
         $student = $request->user()->student;
-        $cstIds = $student->joinedClasses()->pluck('class_subject_teacher.cst_id');
+        $cstIds = $student->activeJoinedClasses()->pluck('class_subject_teacher.cst_id');
 
         $exams = Exam::with('classSubjectTeacher.subject')->withCount('questions')
             ->whereIn('cst_id', $cstIds)
@@ -155,6 +155,9 @@ class ExamController extends Controller
         ])->values();
         $saved = ExamAnswer::where(['exam_id' => $exam->exam_id, 'students_id' => $student->nis])->get()
             ->mapWithKeys(fn ($a) => [$a->question_id => ['answer' => $a->answer, 'file' => (bool) $a->answer_file]]);
+        $currentViolationCount = $session->violations()
+            ->where('exam_violation_id', '>', $session->violation_start_id ?? 0)
+            ->count();
 
         return view('siswa.exams.take', [
             'exam' => $exam->load('classSubjectTeacher.subject'), 'session' => $session,
@@ -162,6 +165,7 @@ class ExamController extends Controller
             'questions' => $questions, 'saved' => $saved,
             'remaining' => max(0, now()->diffInSeconds($session->deadline(), false)),
             'maxViolations' => config('school.exam.max_violations'),
+            'currentViolationCount' => $currentViolationCount,
         ]);
     }
 
@@ -233,8 +237,9 @@ class ExamController extends Controller
             'occurred_at' => now(),
         ]);
 
-        // Jumlah pelanggaran dihitung dari tabel exam_violations
-        $count = $session->violations()->count();
+        $count = $session->violations()
+            ->where('exam_violation_id', '>', $session->violation_start_id ?? 0)
+            ->count();
         $max = config('school.exam.max_violations');
         $finished = false;
         if ($count >= $max) {

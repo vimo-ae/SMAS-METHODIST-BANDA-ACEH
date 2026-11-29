@@ -98,7 +98,12 @@ class Student extends Model
             'cst_id',
             'nis',
             'cst_id'
-        )->withPivot('joined_at');
+        )->withPivot(['status', 'joined_at', 'left_at']);
+    }
+
+    public function activeJoinedClasses()
+    {
+        return $this->joinedClasses()->wherePivot('status', 'aktif');
     }
 
     public function examSessions()

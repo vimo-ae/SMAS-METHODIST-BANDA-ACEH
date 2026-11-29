@@ -13,7 +13,10 @@ class Access
         return match ($user->role) {
             'admin' => true,
             'guru' => $user->teacher && (string) $cst->teacher_id === (string) $user->teacher->nip,
-            'siswa' => $user->student && $cst->joinedStudents()->where('students.nis', $user->student->nis)->exists(),
+            'siswa' => $user->student && $cst->joinedStudents()
+                ->wherePivot('status', 'aktif')
+                ->where('students.nis', $user->student->nis)
+                ->exists(),
             default => false,
         };
     }

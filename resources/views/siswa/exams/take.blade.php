@@ -528,7 +528,7 @@
             <span class="ai-proctor-pulse"></span>
             <span id="ai-proctor-text">PENGAWASAN BROWSER AKTIF</span>
         </div>
-        <span class="violation-counter">Pelanggaran: <span id="v-count">0</span>/{{ $maxViolations }}</span>
+        <span class="violation-counter">Pelanggaran: <span id="v-count">{{ $currentViolationCount }}</span>/{{ $maxViolations }}</span>
         <span class="timer" id="timer">--:--:--</span>
         <span class="answer-progress" id="answer-progress" role="status" aria-live="polite">0 / {{ count($questions) }} terjawab</span>
         <button type="button" class="btn btn-success" id="btn-finish" disabled title="Jawab semua soal untuk menyelesaikan ujian">Selesai</button>
@@ -1201,8 +1201,34 @@
     };
 
     // ---------- Pelanggaran (HOLLYWOOD / SCI-FI CINEMATIC) ----------
+    const FOCUS_VIOLATION_GRACE_SECONDS = 30;
+    const FOCUS_VIOLATION_GRACE_MS = FOCUS_VIOLATION_GRACE_SECONDS * 1000;
     let lastViolationAt = 0;
     let resumeCountdownInterval = null;
+    let pendingFocusViolationTimer = null;
+
+    function clearPendingFocusViolation() {
+        if (pendingFocusViolationTimer !== null) {
+            clearTimeout(pendingFocusViolationTimer);
+            pendingFocusViolationTimer = null;
+        }
+    }
+
+    function scheduleFocusViolation(type, detail) {
+        if (!examStarted || finishing || pendingFocusViolationTimer !== null) return;
+
+        pendingFocusViolationTimer = setTimeout(() => {
+            pendingFocusViolationTimer = null;
+
+            const focusWasLost = document.hidden || !document.hasFocus();
+            const fullscreenWasExited = !document.hidden && document.hasFocus() && !document.fullscreenElement;
+            const violationPersisted = type === 'fullscreen_exit' ? fullscreenWasExited : focusWasLost;
+
+            if (violationPersisted) {
+                reportViolation(type, detail + ' (' + FOCUS_VIOLATION_GRACE_SECONDS + ' detik).');
+            }
+        }, FOCUS_VIOLATION_GRACE_MS);
+    }
 
     async function reportViolation(type, detail) {
         if (!examStarted || finishing) return;
@@ -1359,15 +1385,26 @@
     }
 
     document.addEventListener('visibilitychange', () => {
-    if (document.hidden) reportViolation('tab_switch', 'Halaman ujian tidak lagi terlihat.');
+        if (document.hidden) {
+            scheduleFocusViolation('tab_switch', 'Halaman ujian tidak terlihat');
+        } else {
+            clearPendingFocusViolation();
+        }
     });
     window.addEventListener('blur', () => {
-    setTimeout(() => {
-        if (!document.hidden) reportViolation('window_blur', 'Jendela ujian kehilangan fokus.');
-    }, 300);
+        scheduleFocusViolation('window_blur', 'Jendela ujian kehilangan fokus');
+    });
+    window.addEventListener('focus', () => {
+        if (!document.hidden) clearPendingFocusViolation();
     });
     document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement) reportViolation('fullscreen_exit', 'Mode layar penuh ditinggalkan.');
+        if (!document.fullscreenElement) {
+            if (!document.hidden && document.hasFocus()) {
+                scheduleFocusViolation('fullscreen_exit', 'Mode layar penuh ditinggalkan');
+            }
+        } else if (!document.hidden && document.hasFocus()) {
+            clearPendingFocusViolation();
+        }
     });
     ['copy', 'cut', 'paste'].forEach((ev) => {
     document.addEventListener(ev, (e) => {
