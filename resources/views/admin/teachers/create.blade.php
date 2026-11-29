@@ -37,6 +37,13 @@
                 </div>
 
                 <div class="col-md-6">
+                    <label class="form-label fw-semibold">Nama Pengguna untuk Login <span class="text-danger">*</span></label>
+                    <input type="text" name="username" value="{{ old('username') }}" minlength="3" maxlength="30"
+                           class="form-control" pattern="[A-Za-z0-9._-]+" autocomplete="off" required>
+                    <small class="text-muted">3–30 karakter: huruf, angka, titik, garis bawah, atau tanda hubung.</small>
+                </div>
+
+                <div class="col-md-6">
                     <label class="form-label fw-semibold">Nama Lengkap <span class="text-danger">*</span></label>
                     <input type="text" name="name" value="{{ old('name') }}" maxlength="100" class="form-control" required>
                 </div>

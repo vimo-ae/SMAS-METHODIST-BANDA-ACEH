@@ -20,6 +20,7 @@ class TeacherController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('nip', 'like', "%{$search}%")
+                  ->orWhere('username', 'like', "%{$search}%")
                   ->orWhere('specialization', 'like', "%{$search}%")
                   ->orWhereHas('user', function ($uq) use ($search) {
                       $uq->where('name', 'like', "%{$search}%")
@@ -42,6 +43,43 @@ class TeacherController extends Controller
         return view('admin.teachers.create');
     }
 
+    private function usernameRules(?string $nip = null, bool $required = false): array
+    {
+        $unique = Rule::unique('mysql_admin.teachers', 'username');
+        if ($nip !== null) {
+            $unique->ignore($nip, 'nip');
+        }
+
+        return [
+            $required ? 'required' : 'nullable',
+            'string',
+            'min:3',
+            'max:30',
+            'regex:/\A[a-zA-Z0-9._-]+\z/',
+            $unique,
+            function (string $attribute, mixed $value, \Closure $fail) use ($nip): void {
+                if ($nip !== null && strcasecmp((string) $value, $nip) === 0) {
+                    $fail('Nama pengguna harus berbeda dari NIP.');
+
+                    return;
+                }
+
+                $conflictsWithUserIdentity = DB::connection('mysql_admin')
+                    ->table('users')
+                    ->where(function ($query) use ($value) {
+                        $query->where('user_id', $value)
+                            ->orWhere('email', $value);
+                    })
+                    ->when($nip !== null, fn ($query) => $query->where('user_id', '!=', $nip))
+                    ->exists();
+
+                if ($conflictsWithUserIdentity) {
+                    $fail('Nama pengguna tidak boleh sama dengan NIP atau email akun lain.');
+                }
+            },
+        ];
+    }
+
     public function store(Request $request)
     {
         $v = $request->validate([
@@ -49,6 +87,7 @@ class TeacherController extends Controller
             'email'           => 'required|email|unique:mysql_admin.users,email',
             'phone'           => 'nullable|string|max:20',
             'nip'             => 'required|string|max:30|unique:mysql_admin.teachers,nip|unique:mysql_admin.users,user_id',
+            'username'        => $this->usernameRules((string) $request->input('nip'), true),
             'specialization'  => 'nullable|string|max:100',
             'education_level' => 'nullable|string|max:30',
             'address'         => 'nullable|string|max:255',
@@ -68,6 +107,7 @@ class TeacherController extends Controller
 
             Teacher::on('mysql_admin')->create([
                 'nip'             => $v['nip'],
+                'username'        => $v['username'],
                 'specialization'  => $v['specialization'] ?? null,
                 'education_level' => $v['education_level'] ?? null,
                 'address'         => $v['address'] ?? null,
@@ -78,7 +118,7 @@ class TeacherController extends Controller
 
         return redirect()
             ->route('admin.teachers.index')
-            ->with('success', 'Guru berhasil ditambahkan. Password default: password123');
+            ->with('success', "Guru berhasil ditambahkan. Login dapat menggunakan username {$v['username']}, NIP, atau email. Password default: password123.");
     }
 
     public function edit(string $nip)
@@ -107,6 +147,7 @@ class TeacherController extends Controller
                 Rule::unique('mysql_admin.users', 'email')->ignore($teacher->nip, 'user_id'),
             ],
             'phone'           => 'nullable|string|max:20',
+            'username'        => $this->usernameRules($teacher->nip),
             'specialization'  => 'nullable|string|max:100',
             'education_level' => 'nullable|string|max:30',
             'address'         => 'nullable|string|max:255',
@@ -116,6 +157,7 @@ class TeacherController extends Controller
 
         DB::connection('mysql_admin')->transaction(function () use ($v, $teacher) {
             $teacher->update([
+                'username'        => $v['username'] ?? null,
                 'specialization'  => $v['specialization'] ?? null,
                 'education_level' => $v['education_level'] ?? null,
                 'address'         => $v['address'] ?? null,

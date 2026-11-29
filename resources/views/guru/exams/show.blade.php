@@ -286,11 +286,8 @@
             {{-- ======================================================== --}}
             @php
                 $totalQuestions = $exam->questions->count();
-                $essayCount = $exam->questions->where('question_type', 'esai')->count();
-                $objectiveCount = $totalQuestions - $essayCount;
-                $weightPerQuestion = $totalQuestions > 0 ? 100 / $totalQuestions : 0;
-                $objectivePoints = round($objectiveCount * $weightPerQuestion, 2);
-                $essayPoints = round($essayCount * $weightPerQuestion, 2);
+                $totalWeight = round((float) $exam->questions->sum('score_weight'), 2);
+                $weightIsBalanced = abs($totalWeight - 100) < 0.005;
             @endphp
 
             <div class="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
@@ -307,14 +304,9 @@
                             </h2>
                         </div>
                         <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                            <span class="rounded-lg bg-blue-50 border border-blue-200 px-2.5 py-1 font-bold text-[#123B60]">
-                                {{ $objectivePoints }} Poin Objektif
+                            <span class="rounded-lg border px-2.5 py-1 font-bold {{ $weightIsBalanced ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800' }}">
+                                Total Bobot: {{ number_format($totalWeight, 2) }} / 100
                             </span>
-                            @if($essayCount > 0)
-                                <span class="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1 font-bold text-amber-700">
-                                    {{ $essayPoints }} Poin Esai
-                                </span>
-                            @endif
                             <span class="rounded-lg bg-slate-100 px-2.5 py-1 font-semibold text-slate-600">
                                 Durasi: {{ $exam->duration_minutes }} Menit
                             </span>
@@ -352,6 +344,144 @@
                     </div>
                 </div>
             </div>
+
+            <section class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="question-weights-heading">
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                        <h3 id="question-weights-heading" class="text-base font-black text-slate-800">Tambah Soal & Atur Bobot</h3>
+                        <p class="mt-1 text-xs leading-5 text-slate-500">
+                            Atur jumlah soal tambahan dan bobotnya. Soal yang sudah ada tidak dihapus atau diubah; bobot setiap soal tetap bisa diedit dari kartu soal.
+                        </p>
+                    </div>
+                    <span class="inline-flex w-fit rounded-full px-3 py-1 text-xs font-bold {{ $weightIsBalanced ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800' }}">
+                        {{ $weightIsBalanced ? 'Komposisi mencapai 100 poin' : ($totalWeight < 100 ? 'Bobot masih kurang dari 100' : 'Bobot melebihi 100') }}
+                    </span>
+                </div>
+
+                <form id="question-generation-form"
+                      action="{{ route('guru.exams.questions.generate', $exam) }}"
+                      method="POST"
+                      data-exam-published="{{ $exam->is_published ? 1 : 0 }}"
+                      class="mt-5 border-t border-slate-100 pt-5">
+                    @csrf
+                    <div class="mb-4">
+                        <h4 class="text-sm font-black text-[#123B60]">Generate Soal — 4 Bagian</h4>
+                        <p class="mt-1 text-xs leading-5 text-slate-500">
+                            Jumlah yang diisi adalah jumlah soal baru yang akan ditambahkan. Total bobot soal baru harus tepat 100 poin; soal lama tetap ada, jadi total seluruh ujian bisa lebih dari 100 dan akan dinormalisasi pada nilai akhir. PGK dan Benar/Salah memakai bobot yang sama, tetapi tetap dinilai berdasarkan tipe masing-masing.
+                        </p>
+                    </div>
+
+                    <div class="grid gap-3 md:grid-cols-2">
+                        <section class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                            <div class="flex items-center justify-between gap-2">
+                                <h5 class="text-xs font-black text-slate-800">Bagian 1 · Pilihan Ganda</h5>
+                                <span class="text-[11px] font-bold text-slate-500"><span data-generation-subtotal="pg">0.00</span> poin</span>
+                            </div>
+                            <div class="mt-3 grid grid-cols-2 gap-3">
+                                <label class="text-[11px] font-semibold text-slate-600">Jumlah soal
+                                    <input type="number" min="0" max="200" step="1" name="generation[pilihan_ganda_count]" data-generation-count="pg"
+                                           value="{{ old('generation.pilihan_ganda_count', 0) }}"
+                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                                </label>
+                                <label class="text-[11px] font-semibold text-slate-600">Bobot per soal
+                                    <input type="number" min="0" max="100" step="0.01" name="generation[pilihan_ganda_weight]" data-generation-weight="pg"
+                                           value="{{ old('generation.pilihan_ganda_weight') }}"
+                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                                </label>
+                            </div>
+                        </section>
+
+                        <section class="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
+                            <div class="flex items-center justify-between gap-2">
+                                <h5 class="text-xs font-black text-indigo-950">Bagian 2 · PGK + Benar/Salah</h5>
+                                <span class="text-[11px] font-bold text-indigo-700"><span data-generation-subtotal="pgk_bs">0.00</span> poin</span>
+                            </div>
+                            <div class="mt-1 text-[11px] font-semibold text-indigo-700">
+                                <span data-generation-count-label="pgk">0</span> PGK + <span data-generation-count-label="bs">0</span> Benar/Salah
+                                = <span data-generation-count-label="pgk_bs">0</span> soal
+                            </div>
+                            <div class="mt-3 grid grid-cols-3 gap-2">
+                                <label class="text-[11px] font-semibold text-slate-600">Jumlah PGK
+                                    <input type="number" min="0" max="200" step="1" name="generation[pgk_count]" data-generation-count="pgk"
+                                           value="{{ old('generation.pgk_count', 0) }}"
+                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                                </label>
+                                <label class="text-[11px] font-semibold text-slate-600">Jumlah Benar/Salah
+                                    <input type="number" min="0" max="200" step="1" name="generation[benar_salah_count]" data-generation-count="bs"
+                                           value="{{ old('generation.benar_salah_count', 0) }}"
+                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                                </label>
+                                <label class="text-[11px] font-semibold text-slate-600">Bobot per soal
+                                    <input type="number" min="0" max="100" step="0.01" name="generation[pgk_benar_salah_weight]" data-generation-weight="pgk_bs"
+                                           value="{{ old('generation.pgk_benar_salah_weight') }}"
+                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                                </label>
+                            </div>
+                        </section>
+
+                        <section class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                            <div class="flex items-center justify-between gap-2">
+                                <h5 class="text-xs font-black text-slate-800">Bagian 3 · Menjodohkan</h5>
+                                <span class="text-[11px] font-bold text-slate-500"><span data-generation-subtotal="matching">0.00</span> poin</span>
+                            </div>
+                            <div class="mt-3 grid grid-cols-2 gap-3">
+                                <label class="text-[11px] font-semibold text-slate-600">Jumlah soal
+                                    <input type="number" min="0" max="200" step="1" name="generation[menjodohkan_count]" data-generation-count="matching"
+                                           value="{{ old('generation.menjodohkan_count', 0) }}"
+                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                                </label>
+                                <label class="text-[11px] font-semibold text-slate-600">Bobot per soal
+                                    <input type="number" min="0" max="100" step="0.01" name="generation[menjodohkan_weight]" data-generation-weight="matching"
+                                           value="{{ old('generation.menjodohkan_weight') }}"
+                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                                </label>
+                            </div>
+                        </section>
+
+                        <section class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                            <div class="flex items-center justify-between gap-2">
+                                <h5 class="text-xs font-black text-slate-800">Bagian 4 · Esai</h5>
+                                <span class="text-[11px] font-bold text-slate-500"><span data-generation-subtotal="essay">0.00</span> poin</span>
+                            </div>
+                            <div class="mt-3 grid grid-cols-2 gap-3">
+                                <label class="text-[11px] font-semibold text-slate-600">Jumlah soal
+                                    <input type="number" min="0" max="200" step="1" name="generation[esai_count]" data-generation-count="essay"
+                                           value="{{ old('generation.esai_count', 0) }}"
+                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                                </label>
+                                <label class="text-[11px] font-semibold text-slate-600">Bobot per soal
+                                    <input type="number" min="0" max="100" step="0.01" name="generation[esai_weight]" data-generation-weight="essay"
+                                           value="{{ old('generation.esai_weight') }}"
+                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                                </label>
+                            </div>
+                        </section>
+                    </div>
+
+                    <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+                        <div>
+                            <p class="text-sm font-black text-slate-800">
+                                Total Konfigurasi:
+                                <span id="generation-total" class="text-rose-700">0.00</span> / 100
+                            </p>
+                            <p id="generation-status" class="mt-1 text-[11px] font-semibold text-rose-700">
+                                Total bobot harus tepat 100 poin untuk mengaktifkan tombol generate.
+                            </p>
+                        </div>
+                        <button id="generate-questions-button" type="submit" disabled
+                                class="inline-flex items-center gap-2 rounded-xl bg-[#123B60] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0B2B48] disabled:cursor-not-allowed disabled:opacity-40">
+                            Generate Soal
+                        </button>
+                    </div>
+
+                    <p class="mt-3 text-[11px] leading-5 text-slate-500">
+                        Soal lama akan tetap dipertahankan. Penambahan soal hanya dapat dilakukan sebelum ujian dipublikasikan, saat tidak ada sesi aktif maupun jawaban siswa.
+                    </p>
+                    @error('generation')
+                        <p class="mt-2 text-xs font-semibold text-rose-700">{{ $message }}</p>
+                    @enderror
+                </form>
+            </section>
 
             {{-- ======================================================== --}}
             {{-- FORMULIR TAMBAH / EDIT SOAL (COLLAPSIBLE DI ATAS SOAL)   --}}
@@ -655,6 +785,17 @@
                             </div>
 
                             <div class="flex items-center gap-2">
+                                <form action="{{ route('guru.exams.questions.update-score', [$exam, $q]) }}" method="POST" class="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white p-1">
+                                    @csrf
+                                    @method('PATCH')
+                                    <label for="score-weight-{{ $q->exam_question_id }}" class="sr-only">Bobot soal nomor {{ $index + 1 }}</label>
+                                    <input id="score-weight-{{ $q->exam_question_id }}" type="number" name="score_weight" min="0" max="100" step="0.01"
+                                           value="{{ number_format((float) $q->score_weight, 2, '.', '') }}"
+                                           class="w-20 rounded-md border-slate-200 px-2 py-1 text-xs font-bold text-slate-700 focus:border-[#267BB5] focus:ring-[#267BB5]">
+                                    <button type="submit" class="rounded-md bg-blue-50 px-2 py-1 text-[10px] font-bold text-[#123B60] transition hover:bg-blue-100">
+                                        Bobot
+                                    </button>
+                                </form>
                                 <button type="button"
                                         @click='loadEditData(@json($q), "{{ route("guru.exams.questions.update", [$exam, $q]) }}", {{ $index + 1 }})'
                                         class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-[#123B60] transition hover:bg-blue-100">
@@ -816,6 +957,119 @@
 
         </div>
     </div>
+
+    <script>
+        (() => {
+            const form = document.getElementById('question-generation-form');
+            if (!form) return;
+
+            const countInput = (key) => form.querySelector(`[data-generation-count="${key}"]`);
+            const weightInput = (key) => form.querySelector(`[data-generation-weight="${key}"]`);
+            const readCount = (key) => {
+                const input = countInput(key);
+                if (!input || input.value.trim() === '' || !input.checkValidity()) return null;
+                const value = Number(input.value);
+                return Number.isInteger(value) && value >= 0 && value <= 200 ? value : null;
+            };
+            const readWeight = (key) => {
+                const input = weightInput(key);
+                if (!input || input.value.trim() === '') return null;
+                if (!input.checkValidity()) return null;
+                const value = Number(input.value);
+                return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+            };
+            const format = (value) => value.toFixed(2);
+
+            const updateGenerationSummary = () => {
+                const pgCount = readCount('pg');
+                const pgkCount = readCount('pgk');
+                const bsCount = readCount('bs');
+                const matchingCount = readCount('matching');
+                const essayCount = readCount('essay');
+                const countsValid = [pgCount, pgkCount, bsCount, matchingCount, essayCount].every(value => value !== null);
+                const safeCounts = {
+                    pg: pgCount || 0,
+                    pgk: pgkCount || 0,
+                    bs: bsCount || 0,
+                    matching: matchingCount || 0,
+                    essay: essayCount || 0,
+                };
+                const groupedCount = safeCounts.pgk + safeCounts.bs;
+                const sectionDefinitions = [
+                    { key: 'pg', count: safeCounts.pg, weightKey: 'pg' },
+                    { key: 'pgk_bs', count: groupedCount, weightKey: 'pgk_bs' },
+                    { key: 'matching', count: safeCounts.matching, weightKey: 'matching' },
+                    { key: 'essay', count: safeCounts.essay, weightKey: 'essay' },
+                ];
+
+                let totalWeight = 0;
+                let weightsValid = true;
+                sectionDefinitions.forEach(section => {
+                    const weight = readWeight(section.weightKey);
+                    const input = weightInput(section.weightKey);
+                    const hasInput = input && input.value.trim() !== '';
+                    if ((section.count > 0 || hasInput) && weight === null) weightsValid = false;
+                    const subtotal = section.count * (weight || 0);
+                    totalWeight += subtotal;
+                    const subtotalElement = form.querySelector(`[data-generation-subtotal="${section.key}"]`);
+                    if (subtotalElement) subtotalElement.textContent = format(subtotal);
+                });
+
+                const output = document.getElementById('generation-total');
+                const status = document.getElementById('generation-status');
+                const button = document.getElementById('generate-questions-button');
+                const isPublished = Number(form.dataset.examPublished) === 1;
+                const hasQuestions = Object.values(safeCounts).some(value => value > 0);
+                const exactlyOneHundred = Math.abs(totalWeight - 100) < 0.005;
+                const canGenerate = countsValid && weightsValid && hasQuestions && exactlyOneHundred
+                    && !isPublished;
+
+                if (output) {
+                    output.textContent = `${format(totalWeight)}`;
+                    output.classList.toggle('text-emerald-700', exactlyOneHundred);
+                    output.classList.toggle('text-rose-700', !exactlyOneHundred);
+                }
+                form.querySelector('[data-generation-count-label="pgk"]').textContent = String(safeCounts.pgk);
+                form.querySelector('[data-generation-count-label="bs"]').textContent = String(safeCounts.bs);
+                form.querySelector('[data-generation-count-label="pgk_bs"]').textContent = String(groupedCount);
+
+                if (status) {
+                    if (!countsValid) {
+                        status.textContent = 'Jumlah soal harus berupa bilangan bulat dari 0 sampai 200.';
+                        status.className = 'mt-1 text-[11px] font-semibold text-rose-700';
+                    } else if (!weightsValid) {
+                        status.textContent = 'Isi bobot per soal untuk setiap bagian yang memiliki soal.';
+                        status.className = 'mt-1 text-[11px] font-semibold text-rose-700';
+                    } else if (!hasQuestions) {
+                        status.textContent = 'Tentukan jumlah minimal satu soal.';
+                        status.className = 'mt-1 text-[11px] font-semibold text-rose-700';
+                    } else if (!exactlyOneHundred) {
+                        status.textContent = 'Total bobot harus tepat 100 poin sebelum soal dapat dibuat.';
+                        status.className = 'mt-1 text-[11px] font-semibold text-rose-700';
+                    } else if (isPublished) {
+                        status.textContent = 'Tarik ujian dari publikasi sebelum menambahkan soal.';
+                        status.className = 'mt-1 text-[11px] font-semibold text-amber-700';
+                    } else {
+                        status.textContent = 'Total bobot tepat 100 poin. Soal baru siap ditambahkan tanpa menghapus soal lama.';
+                        status.className = 'mt-1 text-[11px] font-semibold text-emerald-700';
+                    }
+                }
+
+                if (button) button.disabled = !canGenerate;
+            };
+
+            form.querySelectorAll('[data-generation-count], [data-generation-weight]')
+                .forEach(input => input.addEventListener('input', updateGenerationSummary));
+            form.addEventListener('submit', event => {
+                updateGenerationSummary();
+                if (document.getElementById('generate-questions-button').disabled) {
+                    event.preventDefault();
+                }
+            });
+
+            updateGenerationSummary();
+        })();
+    </script>
 
     @if(isset($examToken) && $examToken)
         <script>

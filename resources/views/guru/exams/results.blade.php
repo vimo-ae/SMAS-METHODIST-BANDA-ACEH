@@ -36,6 +36,17 @@
                 </a>
             </div>
 
+            @if (session('success'))
+                <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">
+                    {{ session('success') }}
+                </div>
+            @endif
+            @if (session('error'))
+                <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-800">
+                    {{ session('error') }}
+                </div>
+            @endif
+
             {{-- RINGKASAN STATISTIK UJIAN (Dari View v_exam_statistics) --}}
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
@@ -76,11 +87,22 @@
             @endif
             
             <div class="bg-white p-6 shadow-sm ring-1 ring-slate-200 rounded-2xl">
-                <div class="flex items-center justify-between mb-6">
-                    <h3 class="text-lg font-bold text-slate-800">Daftar Nilai Siswa</h3>
-                    <span class="text-xs font-bold text-[#123B60] bg-[#E8F1F8] px-3 py-1.5 rounded-xl">
-                        Total Peserta: {{ $sessions->count() }} Siswa
-                    </span>
+                <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-800">Daftar Nilai Siswa</h3>
+                        <p class="mt-1 text-xs text-slate-500">Jalankan hitung ulang setelah bobot soal diubah agar nilai per soal dan rekap ikut diperbarui.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-bold text-[#123B60] bg-[#E8F1F8] px-3 py-1.5 rounded-xl">
+                            Total Peserta: {{ $sessions->count() }} Siswa
+                        </span>
+                        <form action="{{ route('guru.exams.recalculate', $exam) }}" method="POST" onsubmit="return confirm('Hitung ulang nilai seluruh sesi ujian yang sudah selesai berdasarkan bobot dan kunci saat ini?');">
+                            @csrf
+                            <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-[#123B60] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#0B2B48]">
+                                Hitung Ulang Nilai
+                            </button>
+                        </form>
+                    </div>
                 </div>
 
                 <div class="overflow-x-auto rounded-xl border border-slate-200">

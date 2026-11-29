@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Models\Teacher;
 
 test('login screen can be rendered', function () {
     $response = $this->get('/login');
@@ -22,6 +23,25 @@ test('users can authenticate using the login screen', function () {
 
     $this->assertAuthenticated();
     $response->assertRedirect(route('dashboard', absolute: false));
+});
+
+test('teachers can authenticate with their short username', function () {
+    $user = User::factory()->guru()->create([
+        'user_id' => 'NIP123',
+    ]);
+
+    Teacher::create([
+        'nip' => $user->user_id,
+        'username' => 'bu_rina',
+        'status' => 'aktif',
+    ]);
+
+    $this->post('/login', [
+        'email' => 'bu_rina',
+        'password' => 'password',
+    ]);
+
+    $this->assertAuthenticatedAs($user);
 });
 
 test('users can not authenticate with invalid password', function () {

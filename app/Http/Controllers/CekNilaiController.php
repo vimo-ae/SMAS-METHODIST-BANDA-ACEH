@@ -61,8 +61,28 @@ class CekNilaiController extends Controller
             $exam->essay_max_score = (float) ($maxScores->essay_max_score ?? 0);
         }
 
+        $questionResults = $connection->table('exam_questions as q')
+            ->leftJoin('exam_answers as a', function ($join) use ($student) {
+                $join->on('a.exam_id', '=', 'q.exam_id')
+                    ->on('a.question_id', '=', 'q.exam_question_id')
+                    ->where('a.students_id', '=', $student->nis);
+            })
+            ->whereIn('q.exam_id', $exams->pluck('exam_id'))
+            ->orderBy('q.exam_id')
+            ->orderBy('q.exam_question_id')
+            ->get([
+                'q.exam_id',
+                'q.exam_question_id',
+                'q.question_type',
+                'q.score_weight',
+                'a.score',
+                'a.graded_at',
+            ])
+            ->groupBy('exam_id')
+            ->map(fn ($questions) => $questions->values());
+
         return response()
-            ->view('cek-nilai-ujian.show', compact('student', 'exams'))
+            ->view('cek-nilai-ujian.show', compact('student', 'exams', 'questionResults'))
             ->header('Cache-Control', 'private, no-store, max-age=0')
             ->header('X-Robots-Tag', 'noindex, nofollow');
     }

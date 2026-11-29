@@ -1,56 +1,82 @@
 <?php
 
-use App\Models\ExamSession;
 use App\Models\ExamQuestion;
 use App\Services\ExamGrader;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 uses(TestCase::class);
 
-beforeEach(function () {
-    Schema::create('exam_answers', function (Blueprint $table) {
-        $table->unsignedBigInteger('exam_id');
-        $table->string('students_id');
-        $table->unsignedBigInteger('question_id');
-        $table->decimal('score', 6, 2)->nullable();
-    });
+it('normalizes the final score when the total question weight is not 100', function () {
+    expect(ExamGrader::normalizeScore(9.75, 40))->toBe(24.38)
+        ->and(ExamGrader::normalizeScore(9.75, 0))->toBe(0.0);
 });
 
-afterEach(function () {
-    Schema::dropIfExists('exam_answers');
+it('keeps the raw earned score when question weights total 100', function () {
+    expect(ExamGrader::normalizeScore(85, 100))->toBe(85.0)
+        ->and(ExamGrader::normalizeScore(105, 100))->toBe(100.0);
 });
 
-it('uses the teacher configured points as the final score, capped at 100', function () {
-    DB::table('exam_answers')->insert([
-        ['exam_id' => 1, 'students_id' => 'S1', 'question_id' => 1, 'score' => 7.50],
-        ['exam_id' => 1, 'students_id' => 'S1', 'question_id' => 2, 'score' => 2.25],
-        ['exam_id' => 1, 'students_id' => 'S2', 'question_id' => 1, 'score' => 95],
-        ['exam_id' => 2, 'students_id' => 'S1', 'question_id' => 1, 'score' => 95],
+it('awards partial credit per correct true-false statement', function () {
+    $question = new ExamQuestion([
+        'question_type' => 'benar_salah',
+        'options' => ['Pernyataan A', 'Pernyataan B'],
+        'correct_answer' => [true, false],
+        'score_weight' => 3,
+    ]);
+    $grader = app(ExamGrader::class);
+
+    expect($grader->gradeQuestion($question, [true, false]))->toBe([3.0, true])
+        ->and($grader->gradeQuestion($question, [true, true]))->toBe([1.5, false])
+        ->and($grader->gradeQuestion($question, [true]))->toBe([1.5, false])
+        ->and($grader->gradeQuestion($question, []))->toBe([0.0, false]);
+});
+
+it('rounds partial true-false credit to two decimals and never exceeds the question weight', function () {
+    $question = new ExamQuestion([
+        'question_type' => 'benar_salah',
+        'options' => ['A', 'B', 'C'],
+        'correct_answer' => [true, false, true],
+        'score_weight' => 2,
     ]);
 
-    $session = new ExamSession;
-    $session->exam_id = 1;
-    $session->student_id = 'S1';
-
-    expect(app(ExamGrader::class)->finalScore($session))->toBe(9.75);
-
-    DB::table('exam_answers')->insert([
-        'exam_id' => 1,
-        'students_id' => 'S1',
-        'question_id' => 3,
-        'score' => 95,
-    ]);
-
-    expect(app(ExamGrader::class)->finalScore($session))->toBe(100.0);
+    expect(app(ExamGrader::class)->gradeQuestion($question, [true, true, false]))
+        ->toBe([0.67, false]);
 });
 
-it('distributes exam points evenly across questions', function () {
-    expect(ExamGrader::equalQuestionWeights(2))->toBe([50.0, 50.0])
-        ->and(array_sum(ExamGrader::equalQuestionWeights(3)))->toBe(100.0)
-        ->and(ExamGrader::equalQuestionWeights(0))->toBe([]);
+it('awards partial credit for complex choices while penalizing wrong selections without negative scores', function () {
+    $question = new ExamQuestion([
+        'question_type' => 'pilihan_ganda_kompleks',
+        'options' => ['A', 'B', 'C', 'D'],
+        'correct_answer' => [0, 2],
+        'score_weight' => 10,
+    ]);
+    $grader = app(ExamGrader::class);
+
+    expect($grader->gradeQuestion($question, [0]))->toBe([5.0, false])
+        ->and($grader->gradeQuestion($question, [0, 2, 1]))->toBe([5.0, false])
+        ->and($grader->gradeQuestion($question, [1, 3]))->toBe([0.0, false]);
+});
+
+it('awards matching questions by the proportion of correct pairs', function () {
+    $question = new ExamQuestion([
+        'question_type' => 'menjodohkan',
+        'options' => ['left' => ['A', 'B'], 'right' => ['X', 'Y']],
+        'correct_answer' => ['0' => 1, '1' => 0],
+        'score_weight' => 3,
+    ]);
+
+    expect(app(ExamGrader::class)->gradeQuestion($question, ['0' => 1, '1' => 1]))
+        ->toBe([1.5, false]);
+});
+
+it('leaves essay scoring for the teacher', function () {
+    $question = new ExamQuestion([
+        'question_type' => 'esai',
+        'score_weight' => 4,
+    ]);
+
+    expect(app(ExamGrader::class)->gradeQuestion($question, 'Jawaban siswa'))
+        ->toBe([0.0, null]);
 });
 
 it('grades the selected multiple-choice option by its key or letter', function () {

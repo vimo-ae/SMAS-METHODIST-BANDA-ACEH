@@ -30,9 +30,9 @@
         <form method="POST" action="{{ route('login') }}" class="sl-form">
             @csrf
 
-            {{-- Email Sekolah --}}
+            {{-- Identitas akun --}}
             <div class="sl-field">
-                <label for="email" class="sl-label">NIS / NIP / Email Sekolah</label>
+                <label for="email" class="sl-label">Nama pengguna / NIS / NIP / Email</label>
                 <div class="sl-input-wrap">
                     <svg class="sl-input-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -42,7 +42,7 @@
                     </svg>
                     <input id="email" name="email" type="text"
                            value="{{ old('email') }}" required autocomplete="username"
-                           placeholder="Masukkan NIS, NIP, atau email sekolah"
+                           placeholder="Masukkan nama pengguna guru, NIS, NIP, atau email"
                            class="sl-input @error('email') sl-input--invalid @enderror"
                            @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
                 </div>

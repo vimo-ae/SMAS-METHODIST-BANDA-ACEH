@@ -139,12 +139,12 @@
                                 <td>
                                     <div class="fw-bold text-dark">{{ $v->student_name ?? 'Siswa' }}</div>
                                     <small class="text-muted-portal">
-                                        {{ $v->details ?? 'Terdeteksi meninggalkan halaman ujian (pindah tab browser).' }}
+                                        {{ $v->details }}
                                     </small>
                                 </td>
                                 <td>
                                     <span class="badge bg-warning-subtle text-warning-emphasis px-2 py-1">
-                                        {{ $v->violation_type ?? $v->type ?? 'Pindah Tab / Keluar Fokus' }}
+                                        {{ $v->violation_label ?? $v->type ?? 'Pelanggaran ujian' }}
                                     </span>
                                 </td>
                                 <td class="text-end pe-4 small text-muted-portal font-monospace">

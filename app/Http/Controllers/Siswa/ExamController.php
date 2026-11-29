@@ -177,16 +177,23 @@ class ExamController extends Controller
         return $session;
     }
 
-    public function answer(Request $request, Exam $exam)
+    public function answer(Request $request, Exam $exam, ExamGrader $grader)
     {
         $session = $this->runningSession($request, $exam);
         $v = $request->validate(['question_id' => 'required|integer', 'answer' => 'nullable']);
         $q = $exam->questions()->findOrFail($v['question_id']);
         abort_if($q->isEssay(), 422);
+        [$score, $isCorrect] = $grader->gradeQuestion($q, $v['answer'] ?? null);
 
         ExamAnswer::updateOrCreate(
             ['exam_id' => $exam->exam_id, 'students_id' => $session->student_id, 'question_id' => $q->exam_question_id],
-            ['answer' => $v['answer'] ?? null]
+            [
+                'answer' => $v['answer'] ?? null,
+                'score' => $score,
+                'is_correct' => $isCorrect,
+                'graded_by' => null,
+                'graded_at' => null,
+            ]
         );
 
         return response()->json(['ok' => true]);
@@ -201,7 +208,14 @@ class ExamController extends Controller
 
         ExamAnswer::updateOrCreate(
             ['exam_id' => $exam->exam_id, 'students_id' => $session->student_id, 'question_id' => $q->exam_question_id],
-            ['answer' => $v['answer'] ?? '', 'answer_file' => null]
+            [
+                'answer' => $v['answer'] ?? '',
+                'answer_file' => null,
+                'score' => null,
+                'is_correct' => null,
+                'graded_by' => null,
+                'graded_at' => null,
+            ]
         );
 
         return response()->json(['ok' => true]);
@@ -240,12 +254,78 @@ class ExamController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    private function hasIncompleteAnswers(Exam $exam, ExamSession $session): bool
+    {
+        $answers = ExamAnswer::where([
+            'exam_id' => $exam->exam_id,
+            'students_id' => $session->student_id,
+        ])->get()->keyBy('question_id');
+
+        foreach ($exam->questions as $question) {
+            $row = $answers->get($question->exam_question_id);
+            if (! $row || $row->answer === null || trim((string) $row->answer) === '') {
+                return true;
+            }
+
+            if ($question->question_type === 'esai') {
+                continue;
+            }
+
+            $answer = json_decode((string) $row->answer, true);
+            if ($question->question_type === 'pilihan_ganda') {
+                continue;
+            }
+
+            if ($question->question_type === 'pilihan_ganda_kompleks') {
+                if (! is_array($answer) || $answer === []) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if ($question->question_type === 'benar_salah') {
+                $statementCount = count((array) $question->options);
+                if (
+                    ! is_array($answer)
+                    || count($answer) !== $statementCount
+                    || count(array_filter($answer, 'is_bool')) !== $statementCount
+                ) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if ($question->question_type === 'menjodohkan') {
+                $leftItems = $question->options['left'] ?? [];
+                if (! is_array($answer) || $leftItems === []) {
+                    return true;
+                }
+
+                foreach (array_keys($leftItems) as $key) {
+                    if (! array_key_exists($key, $answer) || $answer[$key] === '') {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     public function finish(Request $request, Exam $exam)
     {
         $student = $this->authorizeExam($request, $exam);
         $session = ExamSession::where(['exam_id' => $exam->exam_id, 'student_id' => $student->nis])->firstOrFail();
         if ($session->status === 'berlangsung') {
-            app(ExamGrader::class)->gradeAnswers($session);
+            if (! $request->boolean('auto_finish') && $this->hasIncompleteAnswers($exam->load('questions'), $session)) {
+                return redirect()
+                    ->route('siswa.exams.take', $exam)
+                    ->with('error', 'Belum semua soal terjawab. Lengkapi jawaban dan pastikan tersimpan sebelum menyelesaikan ujian.');
+            }
+
+            app(ExamGrader::class)->gradeAnswers($session, 'mysql_siswa');
             DB::connection('mysql_siswa')->select('CALL sp_record_exam_grade(?)', [$session->exam_session_id]);
         }
 

@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Exam;
+use App\Models\ExamAnswer;
 use App\Models\ExamQuestion;
 use App\Models\ExamSession;
 use Illuminate\Support\Facades\DB;
@@ -45,14 +47,23 @@ class ExamGrader
                 $optionCount = count($optionKeys);
                 $ok = $answerIndex !== false
                     && $correctIndex !== false
+                    && $answerIndex >= 0
+                    && $correctIndex >= 0
                     && $answerIndex < $optionCount
                     && $correctIndex < $optionCount
                     && $answerIndex === $correctIndex;
                 return [$ok ? $weight : 0.0, $ok];
 
             case 'pilihan_ganda_kompleks':
-                $key = array_map('intval', (array) $key);
-                $ans = array_map('intval', (array) $answer);
+                $optionCount = count((array) $q->options);
+                $key = array_values(array_unique(array_filter(
+                    array_map('intval', (array) $key),
+                    fn (int $index) => $index >= 0 && $index < $optionCount
+                )));
+                $ans = array_values(array_unique(array_filter(
+                    array_map('intval', (array) $answer),
+                    fn (int $index) => $index >= 0 && $index < $optionCount
+                )));
                 if (empty($key)) {
                     return [0.0, false];
                 }
@@ -60,21 +71,35 @@ class ExamGrader
                 $wrong = count(array_diff($ans, $key));
                 $ratio = max(0, ($right - $wrong) / count($key));
                 $full = $right === count($key) && $wrong === 0;
-                return [round($weight * $ratio, 2), $full];
+                return [round(min($weight, $weight * $ratio), 2), $full];
 
             case 'benar_salah':
                 $key = array_values((array) $key);
-                $ans = (array) $answer;
+                $ans = array_values((array) $answer);
                 if (empty($key)) {
                     return [0.0, false];
                 }
-                $match = 0;
+
+                $correctCount = 0;
+                $allCorrect = true;
                 foreach ($key as $i => $k) {
-                    if (isset($ans[$i]) && filter_var($ans[$i], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === (bool) $k) {
-                        $match++;
+                    if (! array_key_exists($i, $ans)) {
+                        $allCorrect = false;
+                        continue;
+                    }
+
+                    $answerValue = filter_var($ans[$i], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                    if ($answerValue === null || $answerValue !== (bool) $k) {
+                        $allCorrect = false;
+                    } else {
+                        $correctCount++;
                     }
                 }
-                return [round($weight * $match / count($key), 2), $match === count($key)];
+
+                $allCorrect = $allCorrect && count($ans) === count($key);
+                $score = round($weight * $correctCount / count($key), 2);
+
+                return [min($weight, max(0.0, $score)), $allCorrect];
 
             case 'menjodohkan':
                 $key = (array) $key;
@@ -88,7 +113,7 @@ class ExamGrader
                         $match++;
                     }
                 }
-                return [round($weight * $match / count($key), 2), $match === count($key)];
+                return [round(min($weight, max(0, $weight * $match / count($key))), 2), $match === count($key)];
         }
 
         return [0.0, false];
@@ -100,7 +125,7 @@ class ExamGrader
      */
     public function gradeSession(ExamSession $session, string $connection = 'mysql_siswa'): ExamSession
     {
-        $this->gradeAnswers($session);
+        $this->gradeAnswers($session, $connection);
         DB::connection($connection)->select('CALL sp_record_exam_grade(?)', [
             $session->exam_session_id,
         ]);
@@ -108,50 +133,90 @@ class ExamGrader
         return $session->fresh();
     }
 
-    public function gradeAnswers(ExamSession $session): void
+    public function gradeAnswers(ExamSession $session, ?string $connectionName = null): void
     {
-        DB::transaction(function () use ($session) {
-            $exam = $session->exam()->with('questions')->first();
-            $answers = $exam->answers()->where('students_id', $session->student_id)->get()->keyBy('question_id');
+        $connectionName ??= DB::getDefaultConnection();
+
+        DB::connection($connectionName)->transaction(function () use ($session, $connectionName) {
+            $exam = Exam::on($connectionName)
+                ->with('questions')
+                ->findOrFail($session->exam_id);
+            $answers = ExamAnswer::on($connectionName)
+                ->where('exam_id', $session->exam_id)
+                ->where('students_id', $session->student_id)
+                ->get()
+                ->keyBy('question_id');
 
             foreach ($exam->questions as $q) {
+                $row = $answers->get($q->exam_question_id);
                 if ($q->isEssay()) {
+                    if ($row && $row->graded_at === null && $row->graded_by === null && $row->score !== null) {
+                        ExamAnswer::on($connectionName)
+                            ->where('exam_id', $row->exam_id)
+                            ->where('students_id', $row->students_id)
+                            ->where('question_id', $row->question_id)
+                            ->update([
+                                'score' => null,
+                                'is_correct' => null,
+                            ]);
+                    }
                     continue; // esai dinilai manual oleh guru
                 }
-                $row = $answers->get($q->exam_question_id);
                 [$score, $ok] = $this->gradeQuestion($q, $row?->answer);
 
                 if ($row) {
                     // exam_answers tanpa primary key tunggal: update lewat query
-                    \App\Models\ExamAnswer::where('exam_id', $row->exam_id)
+                    ExamAnswer::on($connectionName)
+                        ->where('exam_id', $row->exam_id)
                         ->where('students_id', $row->students_id)
                         ->where('question_id', $row->question_id)
-                        ->update(['score' => $score, 'is_correct' => $ok]);
+                        ->update([
+                            'score' => $score,
+                            'is_correct' => $ok,
+                            'graded_by' => null,
+                            'graded_at' => null,
+                        ]);
                 }
             }
         });
     }
 
-    /** Jumlah poin jawaban objektif sesuai bobot soal, maksimal 100. */
+    /** Jumlah poin mentah yang diperoleh dari soal objektif. */
     public function objectiveScore(ExamSession $session): float
     {
         $exam = $session->exam()->with('questions')->first();
-        $earned = \App\Models\ExamAnswer::where('exam_id', $session->exam_id)
+        return (float) \App\Models\ExamAnswer::where('exam_id', $session->exam_id)
             ->where('students_id', $session->student_id)
             ->whereIn('question_id', $exam->questions->where('question_type', '!=', 'esai')->pluck('exam_question_id'))
             ->sum('score');
-
-        return min(100, (float) $earned);
     }
 
-    /** Jumlah poin seluruh jawaban sesuai bobot soal, maksimal 100. */
-    public function finalScore(ExamSession $session): float
+    /** Nilai akhir pada skala 100, dinormalisasi bila total bobot bukan 100. */
+    public function finalScore(ExamSession $session, ?string $connectionName = null): float
     {
-        $earned = \App\Models\ExamAnswer::where('exam_id', $session->exam_id)
+        $connectionName ??= DB::getDefaultConnection();
+        $earned = ExamAnswer::on($connectionName)
+            ->where('exam_id', $session->exam_id)
             ->where('students_id', $session->student_id)
             ->sum('score');
+        $totalWeight = ExamQuestion::on($connectionName)
+            ->where('exam_id', $session->exam_id)
+            ->sum('score_weight');
 
-        return min(100, (float) $earned);
+        return self::normalizeScore((float) $earned, (float) $totalWeight);
+    }
+
+    public static function normalizeScore(float $earned, float $totalWeight): float
+    {
+        if ($totalWeight <= 0) {
+            return 0.0;
+        }
+
+        $score = abs($totalWeight - 100) < 0.005
+            ? $earned
+            : ($earned / $totalWeight) * 100;
+
+        return round(min(100, max(0, $score)), 2);
     }
 
     /** Validasi: apakah kunci jawaban soal lengkap & masuk akal? */
@@ -170,30 +235,13 @@ class ExamGrader
         };
     }
 
-    /** @return list<float> Evenly distributes 100 points, preserving two decimal places. */
-    public static function equalQuestionWeights(int $questionCount): array
-    {
-        if ($questionCount <= 0) {
-            return [];
-        }
-
-        $totalCents = 10000;
-        $baseCents = intdiv($totalCents, $questionCount);
-        $extraCents = $totalCents % $questionCount;
-
-        return array_map(
-            fn (int $index) => (float) ($baseCents + ($index < $extraCents ? 1 : 0)) / 100,
-            range(0, $questionCount - 1)
-        );
-    }
-
     /** Masukkan nilai ujian ke buku nilai (dihitung sistem, graded_by = null). */
-public function recordToGradebook(ExamSession $session): void
-{
-    \Illuminate\Support\Facades\DB::connection('mysql_siswa')->select('CALL sp_record_exam_grade(?)', [
-        $session->exam_session_id,
-    ]);
-}
+    public function recordToGradebook(ExamSession $session): void
+    {
+        DB::connection('mysql_siswa')->select('CALL sp_record_exam_grade(?)', [
+            $session->exam_session_id,
+        ]);
+    }
 
     /** Ringkasan untuk siswa/orang tua: benar, salah, tidak dijawab, nilai, lulus atau tidak. */
     public function summary(ExamSession $session): array
@@ -209,7 +257,14 @@ public function recordToGradebook(ExamSession $session): void
 
         $correct = $answers->where('is_correct', true)->count();
         $wrong = $answers->filter(
-            fn ($a) => $a->is_correct === false && $a->answer !== null && $a->answer !== [] && $a->answer !== ''
+            fn ($a) => $a->is_correct === false
+                && (float) $a->score <= 0
+                && $a->answer !== null
+                && $a->answer !== []
+                && $a->answer !== ''
+        )->count();
+        $partial = $answers->filter(
+            fn ($a) => $a->is_correct === false && (float) $a->score > 0
         )->count();
         $total = $objective->count();
         $score = $this->finalScore($session);
@@ -224,7 +279,8 @@ public function recordToGradebook(ExamSession $session): void
             'total' => $total,
             'correct' => $correct,
             'wrong' => $wrong,
-            'unanswered' => max(0, $total - $correct - $wrong),
+            'partial' => $partial,
+            'unanswered' => max(0, $total - $correct - $wrong - $partial),
             'score' => $score,
             'pass_score' => (float) $exam->pass_score,
             'passed' => $score >= (float) $exam->pass_score,
