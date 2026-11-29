@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use App\Support\AnnouncementContentSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class ExamController extends Controller
 {
@@ -68,7 +69,11 @@ class ExamController extends Controller
         $exam->loadCount('questions');
 
         $examToken = null;
-        if (config('exam.token_enabled') && $exam->isOpen() && ! $session) {
+        if (
+            config('exam.token_enabled')
+            && $exam->isOpen()
+            && (! $session || $session->retake_token_required)
+        ) {
             try {
                 $examToken = app(ExamTokenService::class)->activeToken($exam);
             } catch (\DomainException) {
@@ -88,7 +93,8 @@ class ExamController extends Controller
             return back()->with('error', 'Soal belum tersedia.');
         }
         $session = ExamSession::where(['exam_id' => $exam->exam_id, 'student_id' => $student->nis])->first();
-        if ($session) {
+        $requiresRetakeToken = (bool) ($session?->retake_token_required);
+        if ($session && ! $requiresRetakeToken) {
             return redirect()->route('siswa.exams.take', $exam);
         }
 
@@ -116,21 +122,45 @@ class ExamController extends Controller
             Cache::forget($attemptKey);
         }
 
-        DB::transaction(function () use ($exam, $student) {
-            $exists = ExamSession::where([
-                'exam_id' => $exam->exam_id,
-                'student_id' => $student->nis,
-            ])->exists();
+        if ($requiresRetakeToken) {
+            DB::transaction(function () use ($exam, $student) {
+                $lockedSession = ExamSession::where([
+                    'exam_id' => $exam->exam_id,
+                    'student_id' => $student->nis,
+                ])->lockForUpdate()->firstOrFail();
 
-            abort_if($exists, 409, 'Sesi ujian sudah ada.');
+                abort_unless(
+                    $lockedSession->status === 'keluar' && $lockedSession->retake_token_required,
+                    409,
+                    'Sesi ujian ulang sudah berubah. Muat ulang halaman.'
+                );
 
-            ExamSession::create([
-                'exam_id' => $exam->exam_id,
-                'student_id' => $student->nis,
-                'started_at' => now(),
-                'status' => 'berlangsung',
-            ]);
-        });
+                $lockedSession->update([
+                    'status' => 'berlangsung',
+                    'started_at' => now(),
+                    'finished_at' => null,
+                    'left_at' => null,
+                    'token' => Str::random(40),
+                    'retake_token_required' => false,
+                ]);
+            });
+        } else {
+            DB::transaction(function () use ($exam, $student) {
+                $exists = ExamSession::where([
+                    'exam_id' => $exam->exam_id,
+                    'student_id' => $student->nis,
+                ])->exists();
+
+                abort_if($exists, 409, 'Sesi ujian sudah ada.');
+
+                ExamSession::create([
+                    'exam_id' => $exam->exam_id,
+                    'student_id' => $student->nis,
+                    'started_at' => now(),
+                    'status' => 'berlangsung',
+                ]);
+            });
+        }
 
         return redirect()->route('siswa.exams.take', $exam);
     }
@@ -144,6 +174,11 @@ class ExamController extends Controller
         $student = $this->authorizeExam($request, $exam);
         $session = ExamSession::where(['exam_id' => $exam->exam_id, 'student_id' => $student->nis])->first();
         abort_unless($session, 403, 'Mulai ujian terlebih dahulu.');
+        if ($session->retake_token_required) {
+            return redirect()
+                ->route('siswa.exams.show', $exam)
+                ->with('info', 'Masukkan token ujian untuk memulai ujian ulang.');
+        }
         $session = $this->closeIfExpired($session);
         if ($session->status !== 'berlangsung') {
             return redirect()->route('siswa.exams.show', $exam)->with('error', 'Ujian sudah berakhir.');
@@ -362,6 +397,12 @@ class ExamController extends Controller
     {
         $student = $this->authorizeExam($request, $exam);
         $session = ExamSession::where(['exam_id' => $exam->exam_id, 'student_id' => $student->nis])->firstOrFail();
+        if ($session->retake_token_required) {
+            return redirect()
+                ->route('siswa.exams.show', $exam)
+                ->with('info', 'Masukkan token ujian untuk memulai ujian ulang.');
+        }
+
         if ($session->status === 'berlangsung') {
             if (! $request->boolean('auto_finish') && $this->hasIncompleteAnswers($exam->load('questions'), $session)) {
                 return redirect()

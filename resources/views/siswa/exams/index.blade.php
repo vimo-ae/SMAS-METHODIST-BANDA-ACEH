@@ -177,7 +177,9 @@
 
         foreach ($exams as $ex) {
             $sess = $sessions->get($ex->exam_id);
-            if ($sess && $sess->status !== 'berlangsung') {
+            if ($sess && $sess->retake_token_required) {
+                $activeCount++;
+            } elseif ($sess && $sess->status !== 'berlangsung') {
                 $doneCount++;
             } elseif ($sess && $sess->status === 'berlangsung') {
                 $activeCount++;
@@ -346,7 +348,14 @@
                                 $isOpen = $exam->isOpen();
 
                                 // Status text dan styling
-                                if ($session && $session->status !== 'berlangsung') {
+                                if ($session && $session->retake_token_required) {
+                                    $statusCode = 'active';
+                                    $statusBadge = 'Menunggu Token';
+                                    $statusClass = 'bg-blue-50 text-blue-700 border-blue-200';
+                                    $statusDot = 'bg-blue-500';
+                                    $btnLabel = 'Masukkan Token';
+                                    $btnClass = 'bg-[#123B60] text-white hover:bg-[#267BB5] shadow-md';
+                                } elseif ($session && $session->status !== 'berlangsung') {
                                     $statusCode = 'done';
                                     $statusBadge = 'Selesai';
                                     $statusClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';

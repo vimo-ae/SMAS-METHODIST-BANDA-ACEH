@@ -131,7 +131,8 @@
                                     // Ambil hasil kalkulasi dari Database View v_exam_results
                                     $res = isset($examResultsView) ? $examResultsView->get($session->exam_session_id) : null;
                                     $finalScore = $res ? (float) $res->final_score : 0;
-                                    $isFinished = in_array($session->status, ['selesai', 'keluar'], true);
+                                    $isFinished = in_array($session->status, ['selesai', 'keluar'], true)
+                                        && ! $session->retake_token_required;
                                     $waktuSelesai = $session->finished_at ?? ($isFinished ? $session->updated_at : null);
                                     $gradedEssayCount = (int) $gradedEssayCounts->get($session->student_id, 0);
                                 @endphp
@@ -175,7 +176,9 @@
                                     <!-- STATUS dan PELANGGARAN -->
                                     <td class="px-4 py-3 text-center">
                                         <div class="flex items-center justify-center gap-2 flex-wrap">
-                                            @if($session->status === 'selesai')
+                                            @if($session->retake_token_required)
+                                                <span class="inline-flex items-center rounded-md bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">Menunggu Token</span>
+                                            @elseif($session->status === 'selesai')
                                                 <span class="inline-flex items-center rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Selesai</span>
                                             @elseif($session->status === 'keluar')
                                                 <span class="inline-flex items-center rounded-md bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">Dikeluarkan</span>
@@ -220,9 +223,13 @@
 
                                     <!-- NILAI AKHIR dan STATUS REMEDIAL -->
                                     <td class="px-4 py-3 text-center">
-                                        <div class="font-bold text-lg {{ $finalScore >= $exam->pass_score ? 'text-[#123B60]' : 'text-rose-600' }}">
-                                            {{ number_format($finalScore, 2) }}
-                                        </div>
+                                        @if($session->retake_token_required)
+                                            <div class="font-bold text-lg text-slate-400">-</div>
+                                        @else
+                                            <div class="font-bold text-lg {{ $finalScore >= $exam->pass_score ? 'text-[#123B60]' : 'text-rose-600' }}">
+                                                {{ number_format($finalScore, 2) }}
+                                            </div>
+                                        @endif
                                         
                                         @if($isFinished)
                                             <div class="mt-1">
@@ -253,10 +260,10 @@
                                                     <summary class="flex min-h-10 w-full cursor-pointer items-center justify-center whitespace-normal break-words rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-center text-[11px] font-bold leading-tight text-amber-800">
                                                         Izinkan ujian ulang
                                                     </summary>
-                                                    <form action="{{ route('guru.exams.allow-retake', $session->exam_session_id) }}" method="POST" class="mt-2 w-full min-w-0 max-w-full overflow-hidden whitespace-normal rounded-lg border border-slate-200 bg-white p-3" onsubmit="return confirm('Buka ulang sesi ujian untuk siswa ini? Jawaban tersimpan akan dipertahankan dan waktu ujian dimulai ulang.');">
+                                                    <form action="{{ route('guru.exams.allow-retake', $session->exam_session_id) }}" method="POST" class="mt-2 w-full min-w-0 max-w-full overflow-hidden whitespace-normal rounded-lg border border-slate-200 bg-white p-3" onsubmit="return confirm('Izinkan siswa mengulang ujian setelah memasukkan token? Jawaban tersimpan akan dipertahankan.');">
                                                         @csrf
                                                         <p class="mb-2 whitespace-normal break-words text-[10px] leading-relaxed text-slate-600">
-                                                            Hanya untuk siswa ini. Jawaban tetap tersimpan dan waktu dimulai ulang. Strike sesi lama direset; catatannya tetap ada di log audit.
+                                                            Hanya untuk siswa ini. Jawaban tetap tersimpan; waktu dimulai setelah token valid. Strike sesi lama direset dan catatannya tetap ada di log audit.
                                                         </p>
                                                         <label for="retake-reason-{{ $session->exam_session_id }}" class="mb-1 block text-[10px] font-semibold text-slate-700">
                                                             Alasan persetujuan
@@ -297,7 +304,8 @@
                         @php
                             $res = isset($examResultsView) ? $examResultsView->get($session->exam_session_id) : null;
                             $finalScore = $res ? (float) $res->final_score : 0;
-                            $isFinished = in_array($session->status, ['selesai', 'keluar'], true);
+                            $isFinished = in_array($session->status, ['selesai', 'keluar'], true)
+                                && ! $session->retake_token_required;
                             $waktuSelesai = $session->finished_at ?? ($isFinished ? $session->updated_at : null);
                             $gradedEssayCount = (int) $gradedEssayCounts->get($session->student_id, 0);
                         @endphp
@@ -313,9 +321,13 @@
                                     </p>
                                 </div>
                                 <div class="shrink-0 text-right">
-                                    <div class="text-xl font-extrabold {{ $finalScore >= $exam->pass_score ? 'text-[#123B60]' : 'text-rose-600' }}">
-                                        {{ number_format($finalScore, 2) }}
-                                    </div>
+                                    @if($session->retake_token_required)
+                                        <div class="text-xl font-extrabold text-slate-400">-</div>
+                                    @else
+                                        <div class="text-xl font-extrabold {{ $finalScore >= $exam->pass_score ? 'text-[#123B60]' : 'text-rose-600' }}">
+                                            {{ number_format($finalScore, 2) }}
+                                        </div>
+                                    @endif
                                     @if($isFinished)
                                         <span class="text-[10px] font-bold {{ $finalScore >= $exam->pass_score ? 'text-emerald-700' : 'text-rose-700' }}">
                                             {{ $finalScore >= $exam->pass_score ? 'TUNTAS' : 'REMEDIAL' }}
@@ -327,7 +339,9 @@
                             </div>
 
                             <div class="mt-3 flex flex-wrap gap-1.5">
-                                @if($session->status === 'selesai')
+                                @if($session->retake_token_required)
+                                    <span class="rounded-md bg-blue-100 px-2 py-1 text-[10px] font-bold text-blue-700">Menunggu token</span>
+                                @elseif($session->status === 'selesai')
                                     <span class="rounded-md bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">Selesai</span>
                                 @elseif($session->status === 'keluar')
                                     <span class="rounded-md bg-rose-100 px-2 py-1 text-[10px] font-bold text-rose-700">Dikeluarkan</span>
@@ -380,10 +394,10 @@
                                         <summary class="flex min-h-10 w-full cursor-pointer items-center justify-center whitespace-normal break-words rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-center text-xs font-bold leading-tight text-amber-800">
                                             Izinkan ujian ulang
                                         </summary>
-                                        <form action="{{ route('guru.exams.allow-retake', $session->exam_session_id) }}" method="POST" class="mt-2 w-full min-w-0 max-w-full overflow-hidden whitespace-normal rounded-lg border border-slate-200 bg-white p-3" onsubmit="return confirm('Buka ulang sesi ujian untuk siswa ini? Jawaban tersimpan akan dipertahankan dan waktu ujian dimulai ulang.');">
+                                        <form action="{{ route('guru.exams.allow-retake', $session->exam_session_id) }}" method="POST" class="mt-2 w-full min-w-0 max-w-full overflow-hidden whitespace-normal rounded-lg border border-slate-200 bg-white p-3" onsubmit="return confirm('Izinkan siswa mengulang ujian setelah memasukkan token? Jawaban tersimpan akan dipertahankan.');">
                                             @csrf
                                             <p class="mb-2 whitespace-normal break-words text-[11px] leading-relaxed text-slate-600">
-                                                Jawaban tetap tersimpan; waktu dimulai ulang. Strike sesi lama direset dan catatannya tetap ada di log audit.
+                                                Jawaban tetap tersimpan; waktu dimulai setelah token valid. Strike sesi lama direset dan catatannya tetap ada di log audit.
                                             </p>
                                             <label for="retake-reason-mobile-{{ $session->exam_session_id }}" class="mb-1 block text-[11px] font-semibold text-slate-700">
                                                 Alasan persetujuan
