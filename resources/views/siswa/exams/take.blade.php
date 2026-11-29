@@ -510,6 +510,24 @@
             font-weight: 900;
             font-size: 1.1rem;
         }
+        .match-options {
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        }
+        .match-pair-row {
+            grid-template-columns: minmax(0, 1fr) minmax(150px, 220px);
+        }
+        @media (max-width: 640px) {
+            .match-options {
+                grid-template-columns: 1fr !important;
+            }
+            .match-pair-row {
+                grid-template-columns: 1fr !important;
+                gap: 10px !important;
+            }
+            .match-pair-row .answer-input {
+                min-height: 46px !important;
+            }
+        }
     </style>
 </head>
 <body class="no-select">
@@ -1014,7 +1032,7 @@
         const list = el('div', 'option-list match-pairs');
         list.style.cssText = 'display:grid; gap:8px;';
         Object.entries(opt.left || {}).forEach(([id, text]) => {
-            const row = el('div', 'option');
+            const row = el('div', 'option match-pair-row');
             row.style.cssText = 'cursor:default; display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,220px); gap:12px; align-items:center;';
             const leftText = el('span', '', text);
             leftText.style.cssText = 'font-weight:700; color:#334155;';
