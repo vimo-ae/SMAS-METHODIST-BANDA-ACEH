@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
 class ExamController extends Controller
 {
     private const FOCUS_VIOLATION_TYPES = ['tab_switch', 'window_blur', 'fullscreen_exit'];
-    private const FOCUS_VIOLATION_COOLDOWN_SECONDS = 30;
+    private const FOCUS_VIOLATION_COOLDOWN_SECONDS = 15;
 
     /** Pastikan siswa berhak mengikuti ujian ini (kelas sudah di-join & ujian terbit). */
     private function authorizeExam(Request $request, Exam $exam)

@@ -1001,24 +1001,31 @@
         const opt = q.options || { left: {}, right: {} };
         const wrap = el('div');
 
-        const right = el('div', 'save-status');
-        right.style.cssText = 'margin-bottom:12px; line-height:1.8;';
-        orderedEntries(Object.entries(opt.right || {}), q).forEach(([k, t]) => {
-            right.appendChild(el('div', '', k + '. ' + t));
+        const right = el('div', 'match-options');
+        right.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px; margin-bottom:14px;';
+        orderedEntries(Object.entries(opt.right || {}), q).forEach(([k, text]) => {
+            const chip = el('div', 'match-option');
+            chip.style.cssText = 'display:flex; align-items:center; justify-content:center; min-height:44px; padding:10px 12px; border:1px solid #bfd8eb; border-radius:10px; background:#eff7fc; color:#123B60; font-weight:700; text-align:center;';
+            chip.textContent = text;
+            right.appendChild(chip);
         });
         wrap.appendChild(right);
 
-        const list = el('div', 'option-list');
+        const list = el('div', 'option-list match-pairs');
+        list.style.cssText = 'display:grid; gap:8px;';
         Object.entries(opt.left || {}).forEach(([id, text]) => {
             const row = el('div', 'option');
-            row.style.cursor = 'default';
-            row.appendChild(el('span', '', text));
-            row.lastChild.style.flex = '1';
+            row.style.cssText = 'cursor:default; display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,220px); gap:12px; align-items:center;';
+            const leftText = el('span', '', text);
+            leftText.style.cssText = 'font-weight:700; color:#334155;';
+            row.appendChild(leftText);
 
             const sel = el('select', 'answer-input');
-            sel.style.width = '110px';
-            sel.appendChild(new Option('— pilih —', ''));
-            Object.keys(opt.right || {}).forEach((k) => sel.appendChild(new Option(k, k)));
+            sel.style.cssText = 'width:100%; min-height:42px; border:1px solid #bcd3e4; border-radius:9px; background:#fff; color:#123B60; font-weight:700;';
+            sel.appendChild(new Option('Pilih jawaban', ''));
+            orderedEntries(Object.entries(opt.right || {}), q).forEach(([k, optionText]) => {
+                sel.appendChild(new Option(optionText, k));
+            });
             const cur = answers[q.id] || {};
             sel.value = cur[id] || '';
             sel.onchange = () => {
@@ -1236,7 +1243,7 @@
     };
 
     // ---------- Pelanggaran (HOLLYWOOD / SCI-FI CINEMATIC) ----------
-    const FOCUS_VIOLATION_COOLDOWN_SECONDS = 30;
+    const FOCUS_VIOLATION_COOLDOWN_SECONDS = 15;
     const FOCUS_VIOLATION_COOLDOWN_MS = FOCUS_VIOLATION_COOLDOWN_SECONDS * 1000;
     const FOCUS_RESUME_GAP_MS = 5000;
     let lastFocusViolationAt = 0;
