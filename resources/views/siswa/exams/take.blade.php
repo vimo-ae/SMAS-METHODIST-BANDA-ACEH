@@ -788,6 +788,7 @@
 
     let current = 0;
     let finishing = false;
+    let autoFinishRequested = false;
     let examStarted = false;
     const pendingSaves = new Map();
     const essaySaveTimers = new Map();
@@ -868,7 +869,10 @@
                 headers: Object.assign({ 'Content-Type': 'application/json' }, headers()),
                 body: JSON.stringify(isEssay ? { answer: a.text || '', token: TOKEN } : { question_id: q.id, answer: payload, token: TOKEN }),
             });
-            if (res.status === 403) { autoFinish(); return false; }
+            if (res.status === 403) {
+                autoFinish();
+                return false;
+            }
             if (!res.ok) throw new Error();
             setStatus('Tersimpan', true);
             return true;
@@ -1158,6 +1162,7 @@
             essaySaveTimers.clear();
             const saveResults = await Promise.all(QUESTIONS.map((q) => saveAnswer(q)));
             if (!saveResults.every((saved) => saved === true)) {
+                if (autoFinishRequested) return;
                 finishing = false;
                 $('btn-finish-ok').disabled = false;
                 updateFinishButton();
@@ -1170,7 +1175,15 @@
         $('auto-finish').value = isAutomatic ? '1' : '0';
         $('finish-form').submit();
     }
-    function autoFinish() { submitFinish(true); }
+    function autoFinish() {
+        if (autoFinishRequested) return;
+
+        autoFinishRequested = true;
+        finishing = true;
+        updateFinishButton();
+        $('auto-finish').value = '1';
+        $('finish-form').submit();
+    }
 
     // ---------- AudioFX Synthesizer (Web Audio API) ----------
     const AudioFX = {
