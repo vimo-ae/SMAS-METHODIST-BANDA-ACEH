@@ -524,6 +524,11 @@
                 <form x-bind:action="isEdit ? editUrl : '{{ route('guru.exams.questions.store', $exam) }}'"
                       method="POST"
                       enctype="multipart/form-data"
+                      x-on:submit="
+                          if (window.editorInstance) {
+                              document.getElementById('editor').value = window.editorInstance.getData();
+                          }
+                      "
                       class="space-y-5">
                     @csrf
                     <template x-if="isEdit">
@@ -1184,6 +1189,8 @@
                 ]
             })
             .then(editor => {
+                window.editorInstance = editor;
+
                 editor.plugins.get('FileRepository').createUploadAdapter = (loader) => {
                     return new ExamQuestionUploadAdapter(loader, imageUploadUrl, csrfToken);
                 };
@@ -1208,8 +1215,55 @@
                     });
                 });
 
+                const formatButtons = document.querySelectorAll('[data-editor-format]');
+                formatButtons.forEach((button) => {
+                    const attribute = button.dataset.editorFormat;
+
+                    button.addEventListener('mousedown', (event) => {
+                        event.preventDefault();
+                    });
+
+                    button.addEventListener('click', () => {
+                        const selection = editor.model.document.selection;
+                        const isActive = selection.getAttribute(attribute) === true;
+
+                        editor.model.change((writer) => {
+                            if (selection.isCollapsed) {
+                                if (isActive) {
+                                    writer.removeSelectionAttribute(attribute);
+                                } else {
+                                    writer.setSelectionAttribute(attribute, true);
+                                }
+                            } else {
+                                for (const range of selection.getRanges()) {
+                                    if (isActive) {
+                                        writer.removeAttribute(attribute, range);
+                                    } else {
+                                        writer.setAttribute(attribute, true, range);
+                                    }
+                                }
+                            }
+                        });
+                    });
+                });
+
+                const updateFormatButtons = () => {
+                    formatButtons.forEach((button) => {
+                        const attribute = button.dataset.editorFormat;
+                        const isActive = editor.model.document.selection.getAttribute(attribute) === true;
+                        button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+                        button.classList.toggle('border-[#267BB5]', isActive);
+                        button.classList.toggle('bg-[#EAF4FB]', isActive);
+                        button.classList.toggle('text-[#123B60]', isActive);
+                    });
+                };
+
+                editor.model.document.selection.on('change', updateFormatButtons);
+                editor.model.document.on('change:data', updateFormatButtons);
+                updateFormatButtons();
+
                 return editor;
-            });
+            })
             .catch(error => {
                 console.error('CKEditor Error:', error);
                 return null;
