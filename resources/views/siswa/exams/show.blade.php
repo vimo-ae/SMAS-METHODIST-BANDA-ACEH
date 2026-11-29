@@ -426,7 +426,7 @@
                         </div>
 
                         <div class="p-card-body space-y-5">
-                            @if ($session && $session->status !== 'berlangsung')
+                            @if ($session && ! $session->retake_token_required && $session->status !== 'berlangsung')
                                 {{-- SESI SUDAH SELESAI --}}
                                 <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center">
                                     <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600 mb-3">
@@ -494,8 +494,14 @@
                             @else
                                 {{-- READY TO START --}}
                                 <div>
-                                    <h4 class="font-bold text-slate-800 text-sm">Cek Kesiapan Perangkat</h4>
-                                    <p class="text-xs text-slate-400 mt-0.5">Sistem memeriksa koneksi dan kompatibilitas layar.</p>
+                                    <h4 class="font-bold text-slate-800 text-sm">
+                                        {{ $session?->retake_token_required ? 'Ujian Ulang Diizinkan' : 'Cek Kesiapan Perangkat' }}
+                                    </h4>
+                                    <p class="text-xs text-slate-400 mt-0.5">
+                                        {{ $session?->retake_token_required
+                                            ? 'Masukkan token ujian yang masih aktif untuk memulai sesi ulang. Waktu baru berjalan setelah token diterima.'
+                                            : 'Sistem memeriksa koneksi dan kompatibilitas layar.' }}
+                                    </p>
                                 </div>
 
                                 <div class="space-y-2">
@@ -545,7 +551,7 @@
 
                                     <button type="submit" id="startExamButton" disabled
                                         class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#123B60] py-3.5 text-xs font-bold text-white shadow-md transition hover:bg-[#267BB5] disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed active:scale-95">
-                                        <span>Mulai Mengerjakan Ujian</span>
+                                        <span>{{ $session?->retake_token_required ? 'Mulai Ujian Ulang' : 'Mulai Mengerjakan Ujian' }}</span>
                                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
                                         </svg>

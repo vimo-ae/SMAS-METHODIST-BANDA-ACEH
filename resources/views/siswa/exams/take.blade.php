@@ -1203,7 +1203,9 @@
     // ---------- Pelanggaran (HOLLYWOOD / SCI-FI CINEMATIC) ----------
     const FOCUS_VIOLATION_COOLDOWN_SECONDS = 30;
     const FOCUS_VIOLATION_COOLDOWN_MS = FOCUS_VIOLATION_COOLDOWN_SECONDS * 1000;
+    const FOCUS_RESUME_GAP_MS = 5000;
     let lastFocusViolationAt = 0;
+    let lastProctorHeartbeatAt = Date.now();
     let resumeCountdownInterval = null;
     let focusViolationInterval = null;
     let activeFocusViolation = null;
@@ -1271,6 +1273,21 @@
         }, 1000);
     }
 
+    function reconcileFocusViolation() {
+        if (focusViolationStillActive()) {
+            if (activeFocusViolation === null) {
+                const focusWasLost = document.hidden || !document.hasFocus();
+                handleFocusViolation(
+                    focusWasLost ? 'tab_switch' : 'fullscreen_exit',
+                    focusWasLost ? 'Halaman ujian tidak aktif' : 'Mode layar penuh ditinggalkan'
+                );
+            }
+            return;
+        }
+
+        clearActiveFocusViolation();
+    }
+
     async function reportViolation(type, detail) {
         if (!examStarted || finishing) return;
 
@@ -1279,6 +1296,7 @@
                 method: 'POST',
                 headers: Object.assign({ 'Content-Type': 'application/json' }, headers()),
                 body: JSON.stringify({ type: type, detail: detail || null, token: TOKEN }),
+                keepalive: true,
             });
             if (!res.ok) {
                 console.error('Peringatan proktor gagal dikirim, status:', res.status);
@@ -1427,22 +1445,32 @@
         if (document.hidden) {
             handleFocusViolation('tab_switch', 'Halaman ujian tidak terlihat');
         } else {
-            clearActiveFocusViolation();
+            reconcileFocusViolation();
         }
     });
     window.addEventListener('blur', () => {
         handleFocusViolation('window_blur', 'Jendela ujian kehilangan fokus');
     });
     window.addEventListener('focus', () => {
-        clearActiveFocusViolation();
+        reconcileFocusViolation();
     });
     document.addEventListener('fullscreenchange', () => {
         if (!document.fullscreenElement) {
             handleFocusViolation('fullscreen_exit', 'Mode layar penuh ditinggalkan');
         } else {
-            clearActiveFocusViolation();
+            reconcileFocusViolation();
         }
     });
+    window.addEventListener('pageshow', reconcileFocusViolation);
+    setInterval(() => {
+        const now = Date.now();
+        const inactiveDuration = now - lastProctorHeartbeatAt;
+        lastProctorHeartbeatAt = now;
+
+        if (examStarted && !finishing && inactiveDuration >= FOCUS_RESUME_GAP_MS) {
+            handleFocusViolation('tab_switch', 'Browser atau aplikasi tidak aktif saat ujian berlangsung');
+        }
+    }, 1000);
     ['copy', 'cut', 'paste'].forEach((ev) => {
     document.addEventListener(ev, (e) => {
         e.preventDefault();
@@ -1454,6 +1482,7 @@
     // catat saat siswa menutup/keluar halaman
     window.addEventListener('pagehide', () => {
         if (finishing || !examStarted) return;
+        handleFocusViolation('tab_switch', 'Halaman ujian ditinggalkan');
         const fd = new FormData();
         fd.append('token', TOKEN); fd.append('_token', CSRF);
         navigator.sendBeacon(URL_LEAVE, fd);
@@ -1479,6 +1508,7 @@
             }
 
             examStarted = true;
+            lastProctorHeartbeatAt = Date.now();
             $('start-modal').classList.remove('is-open');
         } catch (error) {
             errorMessage.textContent = 'Ujian belum dimulai. Aktifkan izin layar penuh di browser, lalu coba lagi.';

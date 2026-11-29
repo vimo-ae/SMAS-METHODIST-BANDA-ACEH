@@ -814,7 +814,11 @@
                             $start = \Illuminate\Support\Carbon::parse($exam->start_time);
                             $end = \Illuminate\Support\Carbon::parse($exam->end_time);
 
-                            if ($session && $session->status !== 'berlangsung') {
+                            if ($session && $session->retake_token_required) {
+                                $statusLabel = 'Menunggu token ujian ulang';
+                                $statusClass = 'bg-blue-50 text-blue-700';
+                                $statusDot = 'bg-blue-500';
+                            } elseif ($session && $session->status !== 'berlangsung') {
                                 $statusLabel = 'Selesai';
                                 $statusClass = 'bg-emerald-50 text-emerald-700';
                                 $statusDot = 'bg-emerald-500';

@@ -12,6 +12,7 @@ class ExamSession extends Model
     protected $fillable = [
         'exam_id', 'student_id', 'token',
         'started_at', 'violation_start_id', 'finished_at', 'left_at', 'status',
+        'retake_token_required',
     ];
 
     protected static function booted(): void
@@ -28,6 +29,7 @@ class ExamSession extends Model
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
             'left_at' => 'datetime',
+            'retake_token_required' => 'boolean',
         ];
     }
 

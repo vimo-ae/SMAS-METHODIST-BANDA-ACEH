@@ -856,7 +856,10 @@ class ExamController extends Controller
         $essayQuestionIds = $exam->questions
             ->where('question_type', 'esai')
             ->pluck('exam_question_id');
-        $finishedSessions = $sessions->whereIn('status', ['selesai', 'keluar']);
+        $finishedSessions = $sessions->filter(fn ($session) =>
+            in_array($session->status, ['selesai', 'keluar'], true)
+            && ! $session->retake_token_required
+        );
         $gradedEssayCounts = collect();
 
         if ($essayQuestionIds->isNotEmpty() && $finishedSessions->isNotEmpty()) {
@@ -1001,9 +1004,10 @@ class ExamController extends Controller
 
             abort_unless($lockedSession, 404, 'Sesi ujian tidak ditemukan.');
             abort_unless(
-                in_array($lockedSession->status, ['selesai', 'keluar'], true),
+                in_array($lockedSession->status, ['selesai', 'keluar'], true)
+                    && ! $lockedSession->retake_token_required,
                 422,
-                'Ujian ulang hanya dapat diizinkan untuk sesi yang sudah berakhir.'
+                'Ujian ulang hanya dapat diizinkan untuk sesi yang sudah berakhir dan belum menunggu token.'
             );
 
             $violationStartId = $connection->table('exam_violations')
@@ -1018,20 +1022,22 @@ class ExamController extends Controller
             $updated = $connection->table('exam_sessions')
                 ->where('exam_session_id', $session->exam_session_id)
                 ->whereIn('status', ['selesai', 'keluar'])
+                ->where('retake_token_required', false)
                 ->update([
-                    'status' => 'berlangsung',
-                    'started_at' => $reopenedAt,
+                    'status' => 'keluar',
+                    'started_at' => null,
                     'violation_start_id' => $violationStartId,
                     'finished_at' => null,
                     'left_at' => null,
                     'token' => Str::random(40),
+                    'retake_token_required' => true,
                     'updated_at' => $reopenedAt,
                 ]);
 
             abort_unless($updated === 1, 409, 'Sesi berubah saat diproses. Muat ulang halaman dan coba lagi.');
         });
 
-        Log::notice('Guru mengizinkan ujian ulang untuk siswa.', [
+        Log::notice('Guru mengizinkan ujian ulang; sesi menunggu token siswa.', [
             'teacher_nip' => $teacherNip,
             'exam_id' => $exam->exam_id,
             'exam_session_id' => $session->exam_session_id,
@@ -1042,7 +1048,7 @@ class ExamController extends Controller
 
         return redirect()
             ->route('guru.exams.results', $exam)
-            ->with('success', 'Sesi dibuka ulang. Jawaban tetap tersimpan, waktu ujian dimulai ulang, dan pelanggaran lama tetap tercatat tetapi tidak dihitung pada sesi baru. Minta siswa memuat ulang halaman ujian.');
+            ->with('success', 'Izin ujian ulang dicatat. Jawaban tetap tersimpan; minta siswa membuka kembali halaman ujian dan memasukkan token untuk memulai sesi baru.');
     }
 
     public function gradeEssay(Request $request, ExamSession $session)
