@@ -711,10 +711,9 @@
                                     <button type="button" @click="addMatchRight()" class="text-xs font-bold text-[#123B60] hover:underline">+ Tambah Opsi Kanan</button>
                                 </div>
                                 <template x-for="(rText, rIdx) in matchRight" :key="rIdx">
-                                    <div class="flex items-center gap-2">
-                                        <span class="font-bold text-xs text-slate-500 w-5" x-text="(rIdx + 1) + '.'"></span>
-                                        <input type="text" x-model="matchRight[rIdx]" placeholder="Opsi jawaban kanan..." class="w-full rounded-lg border-slate-300 text-xs">
-                                        <button type="button" @click="removeMatchRight(rIdx)" x-show="matchRight.length > 1" class="text-rose-500 text-xs font-bold px-2">&times;</button>
+                                    <div class="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50/60 p-2">
+                                        <input type="text" x-model="matchRight[rIdx]" placeholder="Opsi jawaban..." class="w-full rounded-lg border-blue-200 bg-white text-xs">
+                                        <button type="button" @click="removeMatchRight(rIdx)" x-show="matchRight.length > 1" class="text-rose-500 text-xs font-bold px-2" aria-label="Hapus opsi jawaban">&times;</button>
                                     </div>
                                 </template>
                             </div>
@@ -725,15 +724,15 @@
                                     <button type="button" @click="addMatchLeft()" class="text-xs font-bold text-[#123B60] hover:underline">+ Tambah Premis Kiri</button>
                                 </div>
                                 <template x-for="(lItem, lIdx) in matchLeft" :key="lIdx">
-                                    <div class="flex items-center gap-2 bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
-                                        <input type="text" x-model="lItem.text" placeholder="Premis / pertanyaan kiri..." class="w-full rounded-lg border-slate-300 text-xs">
-                                        <span class="text-xs text-slate-400 font-bold shrink-0">cocok ke</span>
-                                        <select x-model.number="lItem.target" class="rounded-lg border-slate-300 text-xs font-bold shrink-0">
+                                    <div class="grid gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-[minmax(0,1fr)_auto_minmax(180px,0.8fr)_auto] sm:items-center">
+                                        <input type="text" x-model="lItem.text" placeholder="Pernyataan..." class="w-full rounded-lg border-slate-300 text-xs">
+                                        <span class="hidden text-xs font-bold text-slate-400 sm:block" aria-hidden="true">pasangkan dengan</span>
+                                        <select x-model.number="lItem.target" class="w-full rounded-lg border-[#9DC3DE] bg-[#F4F9FC] text-xs font-bold text-[#123B60]">
                                             <template x-for="(rText, rIdx) in matchRight" :key="rIdx">
-                                                <option :value="rIdx + 1" x-text="'No. ' + (rIdx + 1)"></option>
+                                                <option :value="rIdx + 1" x-text="rText || ('Opsi ' + (rIdx + 1))"></option>
                                             </template>
                                         </select>
-                                        <button type="button" @click="removeMatchLeft(lIdx)" x-show="matchLeft.length > 1" class="text-rose-500 text-xs font-bold px-2">&times;</button>
+                                        <button type="button" @click="removeMatchLeft(lIdx)" x-show="matchLeft.length > 1" class="justify-self-end text-rose-500 text-xs font-bold px-2" aria-label="Hapus pernyataan">&times;</button>
                                     </div>
                                 </template>
                             </div>
@@ -911,16 +910,18 @@
                             @elseif($q->question_type === 'menjodohkan' && isset($q->options['left']) && isset($q->options['right']))
                                 <div class="mt-4 pt-3 border-t border-slate-100">
                                     <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Pasangan Menjodohkan yang Benar:</p>
-                                    <div class="space-y-1.5 rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs">
+                                    <div class="grid gap-2 rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs sm:grid-cols-2">
                                         @foreach($q->options['left'] as $lIdx => $lText)
                                             @php
                                                 $targetIdx = $q->correct_answer[$lIdx] ?? 0;
                                                 $rText = $q->options['right'][$targetIdx] ?? '-';
                                             @endphp
-                                            <div class="flex items-center gap-2 text-slate-700">
-                                                <span class="font-bold text-[#123B60]">{{ $lText }}</span>
-                                                <span class="text-slate-400">→</span>
-                                                <span class="rounded bg-blue-100 px-2 py-0.5 font-bold text-blue-900">{{ $rText }}</span>
+                                            <div class="rounded-xl border border-slate-200 bg-white p-3">
+                                                <div class="font-bold text-slate-700">{{ $lText }}</div>
+                                                <div class="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2">
+                                                    <span class="text-slate-400">Pasangan:</span>
+                                                    <span class="rounded-lg bg-blue-50 px-2.5 py-1 font-bold text-[#123B60]">{{ $rText }}</span>
+                                                </div>
                                             </div>
                                         @endforeach
                                     </div>
