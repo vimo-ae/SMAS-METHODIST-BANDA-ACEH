@@ -243,31 +243,34 @@
 
                                     <!-- AKSI -->
                                     <td class="px-4 py-3 text-center">
-                                        <a href="{{ route('guru.exams.session', $session->exam_session_id) }}" class="text-[11px] font-bold text-white bg-[#123B60] hover:bg-[#0B2B48] px-3 py-2 rounded-lg transition-colors inline-block">
-                                            Cek Detail Jawaban
-                                        </a>
-                                        @if($isFinished && $exam->isOpen())
-                                            <details class="mx-auto mt-2 w-64 max-w-full whitespace-normal text-left">
-                                                <summary class="mx-auto w-fit max-w-full cursor-pointer whitespace-normal break-words rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-800">
-                                                    Izinkan ujian ulang
-                                                </summary>
-                                                <form action="{{ route('guru.exams.allow-retake', $session->exam_session_id) }}" method="POST" class="mt-2 w-full min-w-0 max-w-full overflow-hidden whitespace-normal rounded-lg border border-slate-200 bg-white p-3" onsubmit="return confirm('Buka ulang sesi ujian untuk siswa ini? Jawaban tersimpan akan dipertahankan dan waktu ujian dimulai ulang.');">
-                                                    @csrf
-                                                    <p class="mb-2 whitespace-normal break-words text-[10px] leading-relaxed text-slate-600">
-                                                        Hanya untuk siswa ini. Jawaban tetap tersimpan dan waktu dimulai ulang. Strike sesi lama direset; catatannya tetap ada di log audit.
-                                                    </p>
-                                                    <label for="retake-reason-{{ $session->exam_session_id }}" class="mb-1 block text-[10px] font-semibold text-slate-700">
-                                                        Alasan persetujuan
-                                                    </label>
-                                                    <input id="retake-reason-{{ $session->exam_session_id }}" name="reason" type="text" minlength="5" maxlength="255" required
-                                                           class="block w-full min-w-0 max-w-full rounded-md border-slate-300 text-xs shadow-sm focus:border-amber-500 focus:ring-amber-500"
-                                                           placeholder="Contoh: pelanggaran terdeteksi keliru">
-                                                    <button type="submit" class="mt-2 w-full rounded-md bg-amber-600 px-3 py-2 text-[11px] font-bold text-white transition hover:bg-amber-700">
-                                                        Setujui ujian ulang
-                                                    </button>
-                                                </form>
-                                            </details>
-                                        @endif
+                                        <div class="mx-auto flex w-full max-w-44 flex-col gap-2">
+                                            <a href="{{ route('guru.exams.session', $session->exam_session_id) }}"
+                                               class="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-[#123B60] px-3 py-2 text-center text-[11px] font-bold leading-tight text-white transition-colors hover:bg-[#0B2B48]">
+                                                Cek Detail Jawaban
+                                            </a>
+                                            @if($isFinished && $exam->isOpen())
+                                                <details class="w-full min-w-0 whitespace-normal text-left">
+                                                    <summary class="flex min-h-10 w-full cursor-pointer items-center justify-center whitespace-normal break-words rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-center text-[11px] font-bold leading-tight text-amber-800">
+                                                        Izinkan ujian ulang
+                                                    </summary>
+                                                    <form action="{{ route('guru.exams.allow-retake', $session->exam_session_id) }}" method="POST" class="mt-2 w-full min-w-0 max-w-full overflow-hidden whitespace-normal rounded-lg border border-slate-200 bg-white p-3" onsubmit="return confirm('Buka ulang sesi ujian untuk siswa ini? Jawaban tersimpan akan dipertahankan dan waktu ujian dimulai ulang.');">
+                                                        @csrf
+                                                        <p class="mb-2 whitespace-normal break-words text-[10px] leading-relaxed text-slate-600">
+                                                            Hanya untuk siswa ini. Jawaban tetap tersimpan dan waktu dimulai ulang. Strike sesi lama direset; catatannya tetap ada di log audit.
+                                                        </p>
+                                                        <label for="retake-reason-{{ $session->exam_session_id }}" class="mb-1 block text-[10px] font-semibold text-slate-700">
+                                                            Alasan persetujuan
+                                                        </label>
+                                                        <input id="retake-reason-{{ $session->exam_session_id }}" name="reason" type="text" minlength="5" maxlength="255" required
+                                                               class="block w-full min-w-0 max-w-full rounded-md border-slate-300 text-xs shadow-sm focus:border-amber-500 focus:ring-amber-500"
+                                                               placeholder="Contoh: pelanggaran terdeteksi keliru">
+                                                        <button type="submit" class="mt-2 w-full rounded-md bg-amber-600 px-3 py-2 text-[11px] font-bold text-white transition hover:bg-amber-700">
+                                                            Setujui ujian ulang
+                                                        </button>
+                                                    </form>
+                                                </details>
+                                            @endif
+                                        </div>
                                     </td>
                                     
                                 </tr>
@@ -289,7 +292,7 @@
                     </table>
                 </div>
 
-                <div class="space-y-3 xl:hidden">
+                <div class="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:hidden">
                     @forelse($sessions as $session)
                         @php
                             $res = isset($examResultsView) ? $examResultsView->get($session->exam_session_id) : null;
@@ -298,7 +301,7 @@
                             $waktuSelesai = $session->finished_at ?? ($isFinished ? $session->updated_at : null);
                             $gradedEssayCount = (int) $gradedEssayCounts->get($session->student_id, 0);
                         @endphp
-                        <article class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                        <article class="h-full min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                             <div class="flex min-w-0 items-start justify-between gap-3">
                                 <div class="min-w-0">
                                     <h4 class="break-words font-bold text-slate-800">
@@ -367,14 +370,14 @@
                                 @endif
                             </dl>
 
-                            <div class="mt-3 flex min-w-0 flex-col gap-2">
+                            <div class="mt-3 grid min-w-0 grid-cols-1 gap-2 lg:grid-cols-2">
                                 <a href="{{ route('guru.exams.session', $session->exam_session_id) }}"
-                                   class="inline-flex min-h-10 items-center justify-center rounded-lg bg-[#123B60] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#0B2B48]">
+                                   class="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-[#123B60] px-3 py-2 text-center text-xs font-bold leading-tight text-white transition hover:bg-[#0B2B48]">
                                     Cek Detail Jawaban
                                 </a>
                                 @if($isFinished && $exam->isOpen())
-                                    <details class="min-w-0 whitespace-normal">
-                                        <summary class="mx-auto w-fit max-w-full cursor-pointer whitespace-normal break-words rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-center text-xs font-bold text-amber-800">
+                                    <details class="min-w-0 w-full whitespace-normal">
+                                        <summary class="flex min-h-10 w-full cursor-pointer items-center justify-center whitespace-normal break-words rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-center text-xs font-bold leading-tight text-amber-800">
                                             Izinkan ujian ulang
                                         </summary>
                                         <form action="{{ route('guru.exams.allow-retake', $session->exam_session_id) }}" method="POST" class="mt-2 w-full min-w-0 max-w-full overflow-hidden whitespace-normal rounded-lg border border-slate-200 bg-white p-3" onsubmit="return confirm('Buka ulang sesi ujian untuk siswa ini? Jawaban tersimpan akan dipertahankan dan waktu ujian dimulai ulang.');">

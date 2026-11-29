@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\DB;
 
 class ExamController extends Controller
 {
+    private const FOCUS_VIOLATION_TYPES = ['tab_switch', 'window_blur', 'fullscreen_exit'];
+    private const FOCUS_VIOLATION_COOLDOWN_SECONDS = 30;
+
     /** Pastikan siswa berhak mengikuti ujian ini (kelas sudah di-join & ujian terbit). */
     private function authorizeExam(Request $request, Exam $exam)
     {
@@ -229,25 +232,61 @@ class ExamController extends Controller
     {
         $session = $this->runningSession($request, $exam);
         $v = $request->validate(['type' => 'required|in:tab_switch,window_blur,fullscreen_exit,copy_paste', 'detail' => 'nullable|string|max:200']);
-        ExamViolation::create([
-            'exam_session_id' => $session->exam_session_id,
-            'students_id' => $session->student_id,
-            'type' => $v['type'],
-            'detail' => $v['detail'] ?? null,
-            'occurred_at' => now(),
-        ]);
+        $connection = $session->getConnection();
+        $occurredAt = now();
 
-        $count = $session->violations()
-            ->where('exam_violation_id', '>', $session->violation_start_id ?? 0)
-            ->count();
+        $result = $connection->transaction(function () use ($session, $v, $connection, $occurredAt) {
+            $lockedSession = ExamSession::on($connection->getName())
+                ->where('exam_session_id', $session->exam_session_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $violationStartId = $lockedSession->violation_start_id ?? 0;
+
+            if (in_array($v['type'], self::FOCUS_VIOLATION_TYPES, true)) {
+                $recentFocusViolation = $lockedSession->violations()
+                    ->where('exam_violation_id', '>', $violationStartId)
+                    ->whereIn('type', self::FOCUS_VIOLATION_TYPES)
+                    ->where('occurred_at', '>', $occurredAt->copy()->subSeconds(self::FOCUS_VIOLATION_COOLDOWN_SECONDS))
+                    ->exists();
+
+                if ($recentFocusViolation) {
+                    return [
+                        'recorded' => false,
+                        'count' => $lockedSession->violations()
+                            ->where('exam_violation_id', '>', $violationStartId)
+                            ->count(),
+                    ];
+                }
+            }
+
+            ExamViolation::on($connection->getName())->create([
+                'exam_session_id' => $lockedSession->exam_session_id,
+                'students_id' => $lockedSession->student_id,
+                'type' => $v['type'],
+                'detail' => $v['detail'] ?? null,
+                'occurred_at' => $occurredAt,
+            ]);
+
+            return [
+                'recorded' => true,
+                'count' => $lockedSession->violations()
+                    ->where('exam_violation_id', '>', $violationStartId)
+                    ->count(),
+            ];
+        });
+
         $max = config('school.exam.max_violations');
-        $finished = false;
-        if ($count >= $max) {
+        $finished = $result['recorded'] && $result['count'] >= $max;
+        if ($finished) {
             app(ExamGrader::class)->gradeSession($session, 'mysql_siswa');
-            $finished = true;
         }
 
-        return response()->json(['count' => $count, 'max' => $max, 'finished' => $finished]);
+        return response()->json([
+            'recorded' => $result['recorded'],
+            'count' => $result['count'],
+            'max' => $max,
+            'finished' => $finished,
+        ]);
     }
 
     /** Catat waktu siswa keluar dari halaman ujian (status tetap berlangsung). */
