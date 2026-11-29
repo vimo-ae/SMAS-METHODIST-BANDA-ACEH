@@ -180,6 +180,17 @@ class ExamController extends Controller
                 ->with('info', 'Masukkan token ujian untuk memulai ujian ulang.');
         }
         $session = $this->closeIfExpired($session);
+        $currentViolationCount = $session->violations()
+            ->where('exam_violation_id', '>', $session->violation_start_id ?? 0)
+            ->count();
+
+        if (
+            $session->status === 'berlangsung'
+            && $currentViolationCount >= config('school.exam.max_violations')
+        ) {
+            $session = app(ExamGrader::class)->gradeSession($session, 'mysql_siswa');
+        }
+
         if ($session->status !== 'berlangsung') {
             return redirect()->route('siswa.exams.show', $exam)->with('error', 'Ujian sudah berakhir.');
         }
@@ -193,10 +204,6 @@ class ExamController extends Controller
         ])->values();
         $saved = ExamAnswer::where(['exam_id' => $exam->exam_id, 'students_id' => $student->nis])->get()
             ->mapWithKeys(fn ($a) => [$a->question_id => ['answer' => $a->answer, 'file' => (bool) $a->answer_file]]);
-        $currentViolationCount = $session->violations()
-            ->where('exam_violation_id', '>', $session->violation_start_id ?? 0)
-            ->count();
-
         return view('siswa.exams.take', [
             'exam' => $exam->load('classSubjectTeacher.subject'), 'session' => $session,
             'token' => $session->token,

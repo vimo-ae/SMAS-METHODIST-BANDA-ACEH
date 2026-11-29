@@ -690,9 +690,6 @@
                 </div>
             </div>
 
-            <div class="redirect-countdown">
-                Mengalihkan ke halaman riwayat ujian dalam <span id="redirect-timer">5</span> detik...
-            </div>
         </div>
         <div class="hazard-stripe hazard-stripe--lockdown"></div>
     </div>
@@ -1453,17 +1450,7 @@
                 $('disqualified-modal').classList.add('is-open');
 
                 if ($('disq-max')) $('disq-max').textContent = d.max;
-                
-                let cd = 5;
-                const rTimer = $('redirect-timer');
-                const disqInterval = setInterval(() => {
-                    cd--;
-                    if (rTimer) rTimer.textContent = cd;
-                    if (cd <= 0) {
-                        clearInterval(disqInterval);
-                        window.location.href = URL_SHOW;
-                    }
-                }, 1000);
+                window.location.replace(URL_SHOW);
                 return;
             }
 
