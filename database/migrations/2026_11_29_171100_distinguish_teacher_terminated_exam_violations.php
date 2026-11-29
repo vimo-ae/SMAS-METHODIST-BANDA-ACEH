@@ -104,13 +104,21 @@ return new class extends Migration
 
         $guruUser = config('database.connections.mysql_guru.username');
         if ($guruUser) {
-            $accounts = DB::select('SELECT User, Host FROM mysql.user WHERE User = ?', [$guruUser]);
-            $database = str_replace('`', '``', DB::getDatabaseName());
+            try {
+                $accounts = DB::select('SELECT User, Host FROM mysql.user WHERE User = ?', [$guruUser]);
+                $database = str_replace('`', '``', DB::getDatabaseName());
 
-            foreach ($accounts as $account) {
-                $user = str_replace("'", "''", $account->User);
-                $host = str_replace("'", "''", $account->Host);
-                DB::unprepared("GRANT EXECUTE ON PROCEDURE `{$database}`.`sp_force_finish_session` TO '{$user}'@'{$host}'");
+                foreach ($accounts as $account) {
+                    $user = str_replace("'", "''", $account->User);
+                    $host = str_replace("'", "''", $account->Host);
+                    try {
+                        DB::unprepared("GRANT EXECUTE ON PROCEDURE `{$database}`.`sp_force_finish_session` TO '{$user}'@'{$host}'");
+                    } catch (\Throwable $e) {
+                        // Skip if current user lacks GRANT privilege
+                    }
+                }
+            } catch (\Throwable $e) {
+                // Skip if mysql.user is not readable by migration user
             }
         }
     }
