@@ -739,8 +739,9 @@
     const endAt = Date.now() + {{ (int) $remaining }} * 1000;
 
     // Deteksi iPhone / iPad / iPod (termasuk iPadOS yang menyamar sebagai MacIntel)
-    const isIosDevice = /iPad|iPhone|iPod/.test(navigator.userAgent)
-        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isIosDevice = /iPad|iPhone|iPod|Macintosh.*Mobile|AppleWebKit.*Mobile/i.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+        || (navigator.maxTouchPoints > 1 && /Apple/i.test(navigator.vendor || ''));
 
     // ---------- Normalisasi data soal dari database ----------
     // DB: opsi = daftar biasa, kunci/jawaban = indeks mulai 0. Di layar: opsi berhuruf A, B, C...
@@ -1565,21 +1566,18 @@
         button.disabled = true;
 
         try {
-            if (root.requestFullscreen) {
+            if (!isIosDevice) {
+                if (!root.requestFullscreen) {
+                    throw new Error('Browser ini tidak mendukung mode layar penuh.');
+                }
+                await root.requestFullscreen();
+                if (!document.fullscreenElement) {
+                    throw new Error('Mode layar penuh belum aktif.');
+                }
+            } else if (root.requestFullscreen) {
                 try {
                     await root.requestFullscreen();
-                } catch (fsError) {
-                    if (!isIosDevice) {
-                        throw fsError;
-                    }
-                    console.warn('Fullscreen request skipped/rejected on iOS device:', fsError);
-                }
-            } else if (!isIosDevice) {
-                throw new Error('Browser ini tidak mendukung mode layar penuh.');
-            }
-
-            if (!isIosDevice && !document.fullscreenElement) {
-                throw new Error('Mode layar penuh belum aktif.');
+                } catch (e) {}
             }
 
             examStarted = true;
@@ -1613,13 +1611,17 @@
         const resumeError = $('fullscreen-resume-error');
         resumeError.hidden = true;
 
+        const root = document.documentElement;
         if (!isIosDevice && !document.fullscreenElement) {
-            try {
-                if (!document.documentElement.requestFullscreen) {
-                    throw new Error('Browser tidak mendukung mode layar penuh.');
-                }
+            if (!root.requestFullscreen) {
+                resumeError.textContent = 'Browser tidak mendukung mode layar penuh.';
+                resumeError.hidden = false;
+                console.warn('Fullscreen is required to resume the exam.');
+                return;
+            }
 
-                await document.documentElement.requestFullscreen();
+            try {
+                await root.requestFullscreen();
                 if (!document.fullscreenElement) {
                     throw new Error('Mode layar penuh belum aktif.');
                 }
@@ -1629,6 +1631,10 @@
                 console.warn('Fullscreen is required to resume the exam:', error);
                 return;
             }
+        } else if (isIosDevice && root.requestFullscreen) {
+            try {
+                await root.requestFullscreen();
+            } catch (e) {}
         }
 
         AudioFX.stopAlarm();
