@@ -583,7 +583,7 @@
             </svg>
         </div>
         <h2>Siap mengerjakan?</h2>
-        <p>Mode layar penuh wajib selama ujian. Browser mencatat perpindahan tab, hilangnya fokus jendela, keluar dari layar penuh, dan aktivitas salin/tempel. Maksimal {{ $maxViolations }} catatan akan mengakhiri sesi secara otomatis. Browser tidak dapat memastikan semua tangkapan layar atau pengaturan split-screen dari sistem operasi.</p>
+        <p>Mode layar penuh wajib selama ujian (kecuali di perangkat iOS yang membatasi API layar penuh browser). Browser mencatat perpindahan tab, hilangnya fokus jendela, keluar dari layar penuh, dan aktivitas salin/tempel. Maksimal {{ $maxViolations }} catatan akan mengakhiri sesi secara otomatis. Browser tidak dapat memastikan semua tangkapan layar atau pengaturan split-screen dari sistem operasi.</p>
         <p id="fullscreen-start-error" class="fullscreen-start-error" role="alert" hidden></p>
         <div class="modal__actions">
             <button class="btn btn-primary" id="btn-start">Mulai Layar Penuh</button>
@@ -737,6 +737,10 @@
 
     const $ = (id) => document.getElementById(id);
     const endAt = Date.now() + {{ (int) $remaining }} * 1000;
+
+    // Deteksi iPhone / iPad / iPod (termasuk iPadOS yang menyamar sebagai MacIntel)
+    const isIosDevice = /iPad|iPhone|iPod/.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
     // ---------- Normalisasi data soal dari database ----------
     // DB: opsi = daftar biasa, kunci/jawaban = indeks mulai 0. Di layar: opsi berhuruf A, B, C...
@@ -1281,7 +1285,8 @@
     let activeFocusViolation = null;
 
     function focusViolationStillActive() {
-        return document.hidden || !document.hasFocus() || !document.fullscreenElement;
+        const fullscreenMissing = !isIosDevice && !document.fullscreenElement;
+        return document.hidden || !document.hasFocus() || fullscreenMissing;
     }
 
     function clearActiveFocusViolation() {
@@ -1515,6 +1520,8 @@
         reconcileFocusViolation();
     });
     document.addEventListener('fullscreenchange', () => {
+        if (isIosDevice) return;
+
         if (!document.fullscreenElement) {
             handleFocusViolation('fullscreen_exit', 'Mode layar penuh ditinggalkan');
         } else {
@@ -1558,12 +1565,20 @@
         button.disabled = true;
 
         try {
-            if (!root.requestFullscreen) {
+            if (root.requestFullscreen) {
+                try {
+                    await root.requestFullscreen();
+                } catch (fsError) {
+                    if (!isIosDevice) {
+                        throw fsError;
+                    }
+                    console.warn('Fullscreen request skipped/rejected on iOS device:', fsError);
+                }
+            } else if (!isIosDevice) {
                 throw new Error('Browser ini tidak mendukung mode layar penuh.');
             }
 
-            await root.requestFullscreen();
-            if (!document.fullscreenElement) {
+            if (!isIosDevice && !document.fullscreenElement) {
                 throw new Error('Mode layar penuh belum aktif.');
             }
 
@@ -1598,7 +1613,7 @@
         const resumeError = $('fullscreen-resume-error');
         resumeError.hidden = true;
 
-        if (!document.fullscreenElement) {
+        if (!isIosDevice && !document.fullscreenElement) {
             try {
                 if (!document.documentElement.requestFullscreen) {
                     throw new Error('Browser tidak mendukung mode layar penuh.');
