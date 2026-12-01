@@ -274,10 +274,10 @@ class ExamController extends Controller
                 $data['question_type'],
                 $data['question_text'],
                 $data['options'] !== null
-                    ? json_encode($data['options'])
+                    ? json_encode($data['options'], JSON_UNESCAPED_UNICODE)
                     : null,
                 $data['correct_answer'] !== null
-                    ? json_encode($data['correct_answer'])
+                    ? json_encode($data['correct_answer'], JSON_UNESCAPED_UNICODE)
                     : null,
                 $data['score_weight'],
             ]
@@ -421,10 +421,10 @@ class ExamController extends Controller
                 'question_text' => $data['question_text'],
                 'question_type' => $data['question_type'],
                 'options' => $data['options'] !== null
-                    ? json_encode($data['options'])
+                    ? json_encode($data['options'], JSON_UNESCAPED_UNICODE)
                     : null,
                 'correct_answer' => $data['correct_answer'] !== null
-                    ? json_encode($data['correct_answer'])
+                    ? json_encode($data['correct_answer'], JSON_UNESCAPED_UNICODE)
                     : null,
                 'score_weight' => $data['score_weight'],
                 'image_path' => $newImage ?? $oldImage,

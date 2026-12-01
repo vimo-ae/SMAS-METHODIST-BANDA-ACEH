@@ -528,6 +528,15 @@
                           if (window.editorInstance) {
                               document.getElementById('editor').value = window.editorInstance.getData();
                           }
+                          const form = $el;
+                          form.querySelector('textarea[name=&quot;options&quot;]').value =
+                              type === 'pilihan_ganda' || type === 'pilihan_ganda_kompleks'
+                                  ? options.join('\n')
+                                  : (type === 'benar_salah' ? bsItems.map(i => i.text + ' | ' + i.flag).join('\n') : '');
+                          form.querySelector('input[name=&quot;key_single&quot;]').value = singleKey ?? '';
+                          form.querySelector('input[name=&quot;key_multi&quot;]').value = multiKeys.join(',');
+                          form.querySelector('textarea[name=&quot;pair_left&quot;]').value = matchLeft.map(i => i.text + ' | ' + i.target).join('\n');
+                          form.querySelector('textarea[name=&quot;pair_right&quot;]').value = matchRight.join('\n');
                       "
                       class="space-y-5">
                     @csrf
