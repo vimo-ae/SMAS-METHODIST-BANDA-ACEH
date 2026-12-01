@@ -533,10 +533,6 @@
                               document.getElementById('editor').value = window.editorInstance.getData();
                           }
                           const form = $el;
-                          form.querySelector('textarea[name=&quot;options&quot;]').value =
-                              type === 'pilihan_ganda' || type === 'pilihan_ganda_kompleks'
-                                  ? options.join('\n')
-                                  : (type === 'benar_salah' ? bsItems.map(i => i.text + ' | ' + i.flag).join('\n') : '');
                           form.querySelector('input[name=&quot;key_single&quot;]').value = singleKey ?? '';
                           form.querySelector('input[name=&quot;key_multi&quot;]').value = multiKeys.join(',');
                           form.querySelector('textarea[name=&quot;pair_left&quot;]').value = matchLeft.map(i => i.text + ' | ' + i.target).join('\n');
@@ -549,11 +545,16 @@
                     </template>
 
                     <!-- Hidden Inputs -->
-                    <textarea name="options" hidden x-bind:value="
-                        type === 'pilihan_ganda' || type === 'pilihan_ganda_kompleks'
-                            ? options.join('\n')
-                            : (type === 'benar_salah' ? bsItems.map(i => i.text + ' | ' + i.flag).join('\n') : '')
-                    "></textarea>
+                    <template x-if="type === 'benar_salah'">
+                        <div>
+                            <template x-for="(item, index) in bsItems" :key="index">
+                                <input type="hidden"
+                                       name="options[]"
+                                       :disabled="!item.text.trim()"
+                                       :value="item.text + ' | ' + item.flag">
+                            </template>
+                        </div>
+                    </template>
 
                     <input type="hidden" name="key_single" x-bind:value="singleKey">
                     <input type="hidden" name="key_multi" x-bind:value="multiKeys.join(',')">
@@ -615,9 +616,11 @@
                                               x-text="String.fromCharCode(65 + index)">
                                         </span>
                                         <input type="text"
+                                               name="options[]"
                                                x-model="options[index]"
                                                placeholder="Ketik isi pilihan jawaban..."
                                                :required="type === 'pilihan_ganda'"
+                                               :disabled="type !== 'pilihan_ganda'"
                                                class="w-full rounded-lg border-slate-300 text-xs focus:border-[#267BB5] focus:ring-[#267BB5]">
                                         <label class="flex items-center gap-1.5 cursor-pointer text-xs font-bold px-3 py-1.5 rounded-lg border transition shrink-0"
                                                :class="singleKey === (index + 1) ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-600'">
@@ -658,8 +661,10 @@
                                               x-text="String.fromCharCode(65 + index)">
                                         </span>
                                         <input type="text"
+                                               name="options[]"
                                                x-model="options[index]"
                                                placeholder="Ketik isi pilihan jawaban..."
+                                               :disabled="type !== 'pilihan_ganda_kompleks'"
                                                class="w-full rounded-lg border-slate-300 text-xs focus:border-[#267BB5] focus:ring-[#267BB5]">
                                         <label class="flex items-center gap-1.5 cursor-pointer text-xs font-bold px-3 py-1.5 rounded-lg border transition shrink-0"
                                                :class="multiKeys.includes(index + 1) ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-600'">

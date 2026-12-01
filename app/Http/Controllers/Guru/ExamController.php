@@ -728,22 +728,27 @@ class ExamController extends Controller
 
         $type = $request->input('question_type');
 
-        $lines = fn (?string $s) => array_values(
-            array_filter(
-                array_map(
-                    'trim',
-                    preg_split('/\R/', (string) $s)
-                ),
-                'strlen'
-            )
-        );
+        $rawOptions = $request->input('options');
+
+        $toLines = function (mixed $val): array {
+            if (is_array($val)) {
+                $items = array_map(fn ($v) => trim((string) $v), $val);
+            } else {
+                $items = array_map('trim', preg_split('/\R/', (string) $val) ?: []);
+            }
+
+            return array_values(array_filter(
+                $items,
+                fn ($v) => $v !== '' && $v !== '0'
+            ));
+        };
 
         $options = null;
         $key = null;
 
         switch ($type) {
             case 'pilihan_ganda':
-                $options = $lines($request->input('options'));
+                $options = $toLines($rawOptions);
 
                 $key = $request->filled('key_single')
                     ? (int) $request->input('key_single') - 1
@@ -751,7 +756,7 @@ class ExamController extends Controller
                 break;
 
             case 'pilihan_ganda_kompleks':
-                $options = $lines($request->input('options'));
+                $options = $toLines($rawOptions);
 
                 $key = array_values(array_unique(
                     array_map(
@@ -768,12 +773,16 @@ class ExamController extends Controller
                 $options = [];
                 $key = [];
 
-                foreach ($lines($request->input('options')) as $line) {
+                foreach ($toLines($rawOptions) as $line) {
                     [$text, $flag] = array_pad(
                         array_map('trim', explode('|', $line, 2)),
                         2,
                         ''
                     );
+
+                    if ($text === '') {
+                        continue;
+                    }
 
                     $options[] = $text;
 
@@ -788,12 +797,12 @@ class ExamController extends Controller
             case 'menjodohkan':
                 $options = [
                     'left' => [],
-                    'right' => $lines($request->input('pair_right')),
+                    'right' => $toLines($request->input('pair_right')),
                 ];
 
                 $key = [];
 
-                foreach ($lines($request->input('pair_left')) as $i => $line) {
+                foreach ($toLines($request->input('pair_left')) as $i => $line) {
                     [$text, $num] = array_pad(
                         array_map('trim', explode('|', $line, 2)),
                         2,
