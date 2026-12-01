@@ -131,11 +131,15 @@
 
                 this.setEditorData(q.question_text || '');
 
+                const parsedOpts = Array.isArray(q.options)
+                    ? q.options
+                    : (typeof q.options === 'string' ? JSON.parse(q.options || '[]') : []);
+
                 if (this.type === 'pilihan_ganda') {
-                    this.options = Array.isArray(q.options) ? q.options : ['', '', '', ''];
+                    this.options = parsedOpts.length ? parsedOpts : ['', '', '', ''];
                     this.singleKey = (q.correct_answer !== null) ? (parseInt(q.correct_answer) + 1) : 1;
                 } else if (this.type === 'pilihan_ganda_kompleks') {
-                    this.options = Array.isArray(q.options) ? q.options : ['', '', '', ''];
+                    this.options = parsedOpts.length ? parsedOpts : ['', '', '', ''];
                     this.multiKeys = Array.isArray(q.correct_answer) ? q.correct_answer.map(k => parseInt(k) + 1) : [];
                 } else if (this.type === 'benar_salah') {
                     if (Array.isArray(q.options)) {
