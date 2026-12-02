@@ -10,6 +10,7 @@ use App\Models\ExamSession;
 use App\Services\Access;
 use App\Services\ExamGrader;
 use App\Services\ExamTokenService;
+use App\Services\QuestionWeightConfiguration;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -515,161 +516,42 @@ class ExamController extends Controller
         }
 
         $connection = DB::connection('mysql_guru');
-        $updated = $connection->transaction(function () use ($connection, $exam, $weights) {
+        $updated = $connection->transaction(function () use ($connection, $exam, $weights, $types) {
+            $connection->table('exams')
+                ->where('exam_id', $exam->exam_id)
+                ->lockForUpdate()
+                ->first(['exam_id']);
+
+            $questions = $connection->table('exam_questions')
+                ->where('exam_id', $exam->exam_id)
+                ->lockForUpdate()
+                ->get(['question_type']);
+            $counts = $questions->countBy('question_type');
+            $weightsToApply = QuestionWeightConfiguration::forExistingQuestions(
+                $counts->all(),
+                $weights->all(),
+                $types
+            );
+
             $updated = 0;
 
-            foreach ($weights as $type => $weight) {
-                $questions = $connection->table('exam_questions')
+            foreach ($weightsToApply as $type => $weight) {
+                $connection->table('exam_questions')
                     ->where('exam_id', $exam->exam_id)
-                    ->where('question_type', $type);
-                $count = (clone $questions)->count();
-
-                if ($count > 0) {
-                    $questions->update([
+                    ->where('question_type', $type)
+                    ->update([
                         'score_weight' => $weight,
                         'updated_at' => now(),
                     ]);
-                    $updated += $count;
-                }
+                $updated += $counts->get($type);
             }
 
             return $updated;
         });
 
-        if ($updated === 0) {
-            return back()->with('error', 'Tidak ada soal dengan tipe yang dipilih pada ujian ini.');
-        }
-
         return back()->with(
             'success',
             "Bobot berhasil diterapkan pada {$updated} soal. Hitung ulang nilai di halaman hasil jika sudah ada sesi yang selesai."
-        );
-    }
-
-    public function generateQuestions(Request $request, Exam $exam)
-    {
-        $this->own($request, $exam);
-
-        $validated = $request->validate([
-            'generation' => ['required', 'array'],
-            'generation.pilihan_ganda_count' => ['required', 'integer', 'min:0', 'max:200'],
-            'generation.pilihan_ganda_weight' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
-            'generation.pgk_count' => ['required', 'integer', 'min:0', 'max:200'],
-            'generation.benar_salah_count' => ['required', 'integer', 'min:0', 'max:200'],
-            'generation.pgk_benar_salah_weight' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
-            'generation.menjodohkan_count' => ['required', 'integer', 'min:0', 'max:200'],
-            'generation.menjodohkan_weight' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
-            'generation.esai_count' => ['required', 'integer', 'min:0', 'max:200'],
-            'generation.esai_weight' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
-        ]);
-
-        $configuration = $validated['generation'];
-        $sections = [
-            [
-                'count' => (int) $configuration['pilihan_ganda_count'],
-                'weight' => $configuration['pilihan_ganda_weight'] ?? null,
-                'types' => ['pilihan_ganda' => (int) $configuration['pilihan_ganda_count']],
-            ],
-            [
-                'count' => (int) $configuration['pgk_count'] + (int) $configuration['benar_salah_count'],
-                'weight' => $configuration['pgk_benar_salah_weight'] ?? null,
-                'types' => [
-                    'pilihan_ganda_kompleks' => (int) $configuration['pgk_count'],
-                    'benar_salah' => (int) $configuration['benar_salah_count'],
-                ],
-            ],
-            [
-                'count' => (int) $configuration['menjodohkan_count'],
-                'weight' => $configuration['menjodohkan_weight'] ?? null,
-                'types' => ['menjodohkan' => (int) $configuration['menjodohkan_count']],
-            ],
-            [
-                'count' => (int) $configuration['esai_count'],
-                'weight' => $configuration['esai_weight'] ?? null,
-                'types' => ['esai' => (int) $configuration['esai_count']],
-            ],
-        ];
-
-        $totalQuestions = array_sum(array_column($sections, 'count'));
-        $totalWeight = 0.0;
-        foreach ($sections as $section) {
-            if ($section['count'] > 0 && ($section['weight'] === null || $section['weight'] === '')) {
-                throw ValidationException::withMessages([
-                    'generation' => 'Isi bobot per soal untuk setiap bagian yang memiliki jumlah soal.',
-                ]);
-            }
-
-            $totalWeight += $section['count'] * (float) ($section['weight'] ?? 0);
-        }
-
-        if ($totalQuestions === 0) {
-            throw ValidationException::withMessages([
-                'generation' => 'Tentukan jumlah minimal satu soal sebelum membuat soal.',
-            ]);
-        }
-
-        if (abs($totalWeight - 100) >= 0.005) {
-            throw ValidationException::withMessages([
-                'generation' => 'Total bobot harus tepat 100 poin sebelum soal dapat dibuat.',
-            ]);
-        }
-
-        $connection = DB::connection('mysql_guru');
-        $generatedCount = 0;
-
-        $connection->transaction(function () use (
-            $connection,
-            $exam,
-            $sections,
-            &$generatedCount
-        ) {
-            $currentExam = $connection->table('exams')
-                ->where('exam_id', $exam->exam_id)
-                ->lockForUpdate()
-                ->first(['is_published']);
-
-            $hasActiveSessions = $connection->table('exam_sessions')
-                ->where('exam_id', $exam->exam_id)
-                ->where('status', 'berlangsung')
-                ->exists();
-            $hasAnswers = $connection->table('exam_answers')
-                ->where('exam_id', $exam->exam_id)
-                ->exists();
-
-            if ($currentExam?->is_published || $hasActiveSessions || $hasAnswers) {
-                throw ValidationException::withMessages([
-                    'generation' => 'Soal baru hanya dapat ditambahkan saat ujian belum dipublikasikan, tidak ada sesi aktif, dan belum ada jawaban siswa.',
-                ]);
-            }
-
-            $rows = [];
-            foreach ($sections as $section) {
-                $weight = (float) ($section['weight'] ?? 0);
-
-                foreach ($section['types'] as $type => $count) {
-                    for ($index = 1; $index <= $count; $index++) {
-                        $label = config('school.question_types.'.$type, $type);
-                        $rows[] = [
-                            'exam_id' => $exam->exam_id,
-                            'question_type' => $type,
-                            'question_text' => "Soal baru {$label} #{$index} - silakan lengkapi sebelum ujian digunakan.",
-                            'options' => null,
-                            'correct_answer' => null,
-                            'score_weight' => $weight,
-                            'created_at' => now(),
-                            'updated_at' => now(),
-                        ];
-                    }
-                }
-            }
-
-            $connection->table('exam_questions')->insert($rows);
-            $generatedCount = count($rows);
-        });
-
-        return back()->with(
-            'success',
-            "{$generatedCount} soal baru berhasil ditambahkan. Soal yang sudah ada tetap dipertahankan. Lengkapi isi soal dan kuncinya sebelum ujian digunakan."
         );
     }
 
