@@ -79,10 +79,8 @@ class CstController extends Controller
         ]);
 
         try {
-            // [ATOMICITY] Memulai transaksi database
             DB::beginTransaction();
 
-            // [ISOLATION] Mengunci baris kelas & pengecekan duplikasi agar tidak bentrok saat akses bersamaan
             SchoolClass::where('class_id', $v['class_id'])->lockForUpdate()->first();
 
             $exists = ClassSubjectTeacher::where('class_id', $v['class_id'])
@@ -98,7 +96,6 @@ class CstController extends Controller
 
             $cst = ClassSubjectTeacher::create($v);
 
-            // Integrasi dengan objek database: jalankan sp_generate_join_code jika join_code masih kosong
             if (empty($cst->join_code)) {
                 $generated = DB::select('CALL sp_generate_join_code(?)', [$cst->cst_id]);
                 if (!empty($generated)) {
@@ -106,13 +103,11 @@ class CstController extends Controller
                 }
             }
 
-            // [DURABILITY] Menyimpan seluruh perubahan secara permanen ke disk
             DB::commit();
 
             return redirect()->route('admin.cst.index')
                 ->with('success', 'Kelas mapel berhasil dibuat! Kode Gabung Kelas: ' . $cst->join_code);
         } catch (\Exception $e) {
-            // [ATOMICITY] Batalkan seluruh perubahan jika terjadi kesalahan
             DB::rollBack();
 
             return back()->withInput()->with('error', 'Gagal membuat kelas mapel: ' . $e->getMessage());
@@ -139,10 +134,8 @@ class CstController extends Controller
         ]);
 
         try {
-            // [ATOMICITY] Memulai transaksi database
             DB::beginTransaction();
 
-            // [ISOLATION] Mengunci baris data yang sedang diperbarui
             $lockedCst = ClassSubjectTeacher::where('cst_id', $cst->cst_id)->lockForUpdate()->first();
 
             $exists = ClassSubjectTeacher::where('class_id', $v['class_id'])
@@ -157,7 +150,6 @@ class CstController extends Controller
                 return back()->withInput()->with('error', 'Perubahan dibatalkan karena akan menduplikat kelas yang sudah ada.');
             }
 
-            // PERBAIKAN: Gunakan where() untuk mencocokkan primary key/kolom yang tepat
             $class = SchoolClass::where('class_id', $v['class_id'])->first();
             $subject = Subject::where('code', $v['subject_code'])->first();
             
@@ -168,13 +160,11 @@ class CstController extends Controller
 
             $lockedCst->update($v);
 
-            // [DURABILITY] Komit perubahan ke database
             DB::commit();
 
             return redirect()->route('admin.cst.index')
                 ->with('success', 'Data kelas mapel berhasil diperbarui.');
         } catch (\Exception $e) {
-            // [ATOMICITY] Rollback jika terjadi error saat pembaruan
             DB::rollBack();
 
             return back()->withInput()->with('error', 'Gagal memperbarui data kelas mapel: ' . $e->getMessage());
@@ -184,11 +174,8 @@ class CstController extends Controller
     public function destroy(ClassSubjectTeacher $cst)
     {
         try {
-            // [ATOMICITY] Memulai transaksi penghapusan
             DB::beginTransaction();
 
-            // [ISOLATION] Kunci baris dulu, lalu cek ketergantungan di dalam transaksi
-            // supaya siswa yang mendaftar bersamaan tidak lolos dari pengecekan.
             $lockedCst = ClassSubjectTeacher::where('cst_id', $cst->cst_id)->lockForUpdate()->first();
 
             if (! $lockedCst) {
@@ -196,7 +183,6 @@ class CstController extends Controller
                 return back()->with('error', 'Data kelas mapel tidak ditemukan.');
             }
 
-            // [CONSISTENCY] Tidak boleh dihapus jika masih dipakai data lain
             $terpakai = [];
             foreach (self::DEPENDENTS as $table => $label) {
                 $jumlah = DB::table($table)->where('cst_id', $lockedCst->cst_id)->count();
@@ -217,12 +203,10 @@ class CstController extends Controller
 
             $lockedCst->delete();
 
-            // [DURABILITY] Konfirmasi penghapusan permanen
             DB::commit();
 
             return redirect()->route('admin.cst.index')->with('success', 'Kelas mapel berhasil dihapus.');
         } catch (\Exception $e) {
-            // [ATOMICITY] Batalkan jika terjadi error tak terduga (mis. foreign key lain)
             DB::rollBack();
 
             return back()->with('error', 'Gagal menghapus kelas mapel: ' . $e->getMessage());
