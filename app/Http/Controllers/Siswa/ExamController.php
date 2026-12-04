@@ -19,6 +19,9 @@ class ExamController extends Controller
 {
     private const FOCUS_VIOLATION_TYPES = ['tab_switch', 'window_blur', 'fullscreen_exit'];
     private const FOCUS_VIOLATION_COOLDOWN_SECONDS = 15;
+    private const EXAM_TOKEN_MAX_ATTEMPTS = 5;
+    private const EXAM_TOKEN_ATTEMPT_WINDOW_MINUTES = 15;
+    private const EXAM_TOKEN_LOCKOUT_SECONDS = 30;
 
     /** Pastikan siswa berhak mengikuti ujian ini (kelas sudah di-join & ujian terbit). */
     private function authorizeExam(Request $request, Exam $exam)
@@ -104,16 +107,35 @@ class ExamController extends Controller
             ])['exam_token']));
 
             $attemptKey = 'exam-token-attempt:' . $exam->exam_id . ':' . $student->nis;
-            $attempts = (int) Cache::get($attemptKey, 0);
+            $lockKey = $attemptKey . ':lock';
+            $lockoutMessage = 'Terlalu banyak percobaan salah. Coba lagi '
+                . self::EXAM_TOKEN_LOCKOUT_SECONDS . ' detik kemudian.';
 
-            if ($attempts >= 5) {
+            if (Cache::has($lockKey)) {
                 return back()->withErrors([
-                    'exam_token' => 'Terlalu banyak percobaan salah. Coba lagi 15 menit kemudian.',
+                    'exam_token' => $lockoutMessage,
                 ]);
             }
 
+            $attempts = (int) Cache::get($attemptKey, 0);
+
             if (! $examTokens->validate($exam, $submittedToken)) {
-                Cache::put($attemptKey, $attempts + 1, now()->addMinutes(15));
+                $attempts++;
+                if ($attempts >= self::EXAM_TOKEN_MAX_ATTEMPTS) {
+                    Cache::forget($attemptKey);
+                    Cache::put($lockKey, true, now()->addSeconds(self::EXAM_TOKEN_LOCKOUT_SECONDS));
+
+                    return back()->withErrors([
+                        'exam_token' => $lockoutMessage,
+                    ]);
+                }
+
+                Cache::put(
+                    $attemptKey,
+                    $attempts,
+                    now()->addMinutes(self::EXAM_TOKEN_ATTEMPT_WINDOW_MINUTES)
+                );
+
                 return back()->withErrors([
                     'exam_token' => 'Token ujian salah atau sudah kedaluwarsa.',
                 ]);
