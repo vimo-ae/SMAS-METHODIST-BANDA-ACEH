@@ -169,12 +169,13 @@
                         @forelse($exam->questions as $index => $q)
                             @php
                                 $ans = $answers->get($q->exam_question_id);
+                                $questionType = strtolower(trim((string) $q->question_type));
                                 $answer = $ans?->answer;
                                 $answerValue = is_array($answer) ? (array_values($answer)[0] ?? null) : $answer;
                                 $displayAnswer = $answerValue;
-                                $toValues = static function ($value): array {
+                                $toArray = static function ($value): array {
                                     if (is_array($value)) {
-                                        return array_values($value);
+                                        return $value;
                                     }
 
                                     if (! is_string($value)) {
@@ -184,12 +185,13 @@
                                     $decoded = json_decode($value, true);
 
                                     return json_last_error() === JSON_ERROR_NONE && is_array($decoded)
-                                        ? array_values($decoded)
+                                        ? $decoded
                                         : [];
                                 };
-                                $trueFalseAnswers = $toValues($answer);
-                                $trueFalseKeys = $toValues($q->correct_answer);
-                                if ($q->question_type === 'pilihan_ganda' && $answerValue !== null) {
+                                $structuredAnswer = $toArray($answer);
+                                $trueFalseAnswers = array_values($structuredAnswer);
+                                $trueFalseKeys = array_values($toArray($q->correct_answer));
+                                if ($questionType === 'pilihan_ganda' && $answerValue !== null) {
                                     $optionValues = (array) $q->options;
                                     $optionKeys = array_keys($optionValues);
                                     $answerIndex = array_search((string) $answerValue, array_map('strval', $optionKeys), true);
@@ -205,7 +207,7 @@
                                 }
                             @endphp
                             
-                            <div class="p-5 border {{ $q->question_type === 'esai' ? 'border-amber-200 bg-amber-50/30' : 'border-slate-200 bg-white' }} rounded-xl space-y-4">
+                            <div class="p-5 border {{ $questionType === 'esai' ? 'border-amber-200 bg-amber-50/30' : 'border-slate-200 bg-white' }} rounded-xl space-y-4">
                                 
                                 <!-- Header Soal -->
                                 <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -219,7 +221,7 @@
                                     </div>
                                     
                                     <!-- Indikator Nilai -->
-                                    @if($q->question_type !== 'esai')
+                                    @if($questionType !== 'esai')
                                         <div class="text-xs font-bold {{ ($ans->score ?? 0) > 0 ? 'text-emerald-600 bg-emerald-50' : 'text-rose-600 bg-rose-50' }} px-3 py-1 rounded-lg">
                                             {{ number_format((float) ($ans->score ?? 0), 2) }} / {{ number_format((float) $q->score_weight, 2) }} Poin
                                         </div>
@@ -245,7 +247,7 @@
                                 <div class="mt-4 pt-4 border-t border-slate-100">
                                     <p class="text-[11px] font-bold text-slate-400 uppercase mb-2">Jawaban Siswa:</p>
                                     
-                                    @if($q->question_type === 'benar_salah')
+                                    @if($questionType === 'benar_salah')
                                         <div class="space-y-2">
                                             @forelse((array) $q->options as $bsIdx => $statement)
                                                 @php
@@ -299,7 +301,7 @@
                                             Siswa tidak menjawab soal ini.
                                         </div>
                                     @else
-                                        @if($q->question_type === 'esai')
+                                        @if($questionType === 'esai')
                                             @if(!blank($ans->answer))
                                                 <div class="text-sm text-slate-700 bg-white p-4 rounded-xl border border-slate-200 whitespace-pre-wrap leading-relaxed shadow-sm">
                                                     {{ is_array($ans->answer) ? json_encode($ans->answer) : $ans->answer }}
@@ -315,9 +317,106 @@
                                                     </a>
                                                 </div>
                                             @endif
+                                        @elseif($questionType === 'pilihan_ganda_kompleks')
+                                            @php
+                                                $optionValues = (array) $q->options;
+                                                $selectedIndexes = array_values($structuredAnswer);
+                                                $correctIndexes = array_map('intval', array_values($toArray($q->correct_answer)));
+                                            @endphp
+                                            <div class="space-y-3">
+                                                <div>
+                                                    <p class="mb-2 text-xs font-bold text-slate-500">Pilihan siswa:</p>
+                                                    @forelse($selectedIndexes as $selectedIndex)
+                                                        @php
+                                                            $optionIndex = is_numeric($selectedIndex) ? (int) $selectedIndex : -1;
+                                                            $hasOption = $optionIndex >= 0 && array_key_exists($optionIndex, $optionValues);
+                                                            $isKey = $hasOption && in_array($optionIndex, $correctIndexes, true);
+                                                        @endphp
+                                                        <div class="mb-1 flex items-start justify-between gap-3 rounded-lg border p-3 {{ $isKey ? 'border-emerald-200 bg-emerald-50' : 'border-rose-200 bg-rose-50' }}">
+                                                            <span class="text-sm text-slate-700">
+                                                                @if($hasOption)
+                                                                    <strong>{{ chr(65 + $optionIndex) }}.</strong> {{ $optionValues[$optionIndex] }}
+                                                                @else
+                                                                    Pilihan tidak ditemukan
+                                                                @endif
+                                                            </span>
+                                                            <strong class="shrink-0 text-xs {{ $isKey ? 'text-emerald-700' : 'text-rose-700' }}">
+                                                                {{ $isKey ? 'Sesuai kunci' : 'Tidak sesuai kunci' }}
+                                                            </strong>
+                                                        </div>
+                                                    @empty
+                                                        <p class="text-sm italic text-slate-400">Tidak ada pilihan yang dipilih.</p>
+                                                    @endforelse
+                                                </div>
+                                                <div>
+                                                    <p class="mb-1 text-xs font-bold text-slate-500">Kunci jawaban:</p>
+                                                    <p class="text-sm text-slate-700">
+                                                        @forelse($correctIndexes as $correctIndex)
+                                                            {{ $loop->first ? '' : ', ' }}
+                                                            @if(array_key_exists($correctIndex, $optionValues))
+                                                                {{ chr(65 + $correctIndex) }}. {{ $optionValues[$correctIndex] }}
+                                                            @else
+                                                                Pilihan tidak ditemukan
+                                                            @endif
+                                                        @empty
+                                                            Kunci jawaban tidak tersedia.
+                                                        @endforelse
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        @elseif($questionType === 'menjodohkan')
+                                            @php
+                                                $leftOptions = (array) ($q->options['left'] ?? []);
+                                                $rightOptions = (array) ($q->options['right'] ?? []);
+                                                $correctPairs = $toArray($q->correct_answer);
+                                            @endphp
+                                            <div class="space-y-2">
+                                                @forelse($leftOptions as $leftIndex => $leftText)
+                                                    @php
+                                                        $hasStudentPair = array_key_exists($leftIndex, $structuredAnswer);
+                                                        $studentRightIndex = $hasStudentPair && is_numeric($structuredAnswer[$leftIndex])
+                                                            ? (int) $structuredAnswer[$leftIndex]
+                                                            : null;
+                                                        $hasCorrectPair = array_key_exists($leftIndex, $correctPairs);
+                                                        $correctRightIndex = $hasCorrectPair && is_numeric($correctPairs[$leftIndex])
+                                                            ? (int) $correctPairs[$leftIndex]
+                                                            : null;
+                                                        $studentRightText = $studentRightIndex !== null
+                                                            ? ($rightOptions[$studentRightIndex] ?? null)
+                                                            : null;
+                                                        $correctRightText = $correctRightIndex !== null
+                                                            ? ($rightOptions[$correctRightIndex] ?? null)
+                                                            : null;
+                                                        $isCorrectPair = $hasStudentPair
+                                                            && $studentRightIndex !== null
+                                                            && $correctRightIndex !== null
+                                                            && $studentRightIndex === $correctRightIndex;
+                                                    @endphp
+                                                    <div class="rounded-lg border p-3 {{ $isCorrectPair ? 'border-emerald-200 bg-emerald-50' : ($hasStudentPair ? 'border-rose-200 bg-rose-50' : 'border-slate-200 bg-slate-50') }}">
+                                                        <p class="mb-2 text-sm font-semibold text-slate-700">Kolom A: {{ $leftText }}</p>
+                                                        <div class="grid gap-2 text-sm sm:grid-cols-2">
+                                                            <p class="text-slate-600">
+                                                                Jawaban siswa:
+                                                                <strong>{{ $studentRightText ?? ($hasStudentPair ? 'Pilihan tidak ditemukan' : 'Belum dijawab') }}</strong>
+                                                            </p>
+                                                            <p class="text-[#123B60]">
+                                                                Kunci jawaban:
+                                                                <strong>{{ $correctRightText ?? 'Kunci tidak tersedia' }}</strong>
+                                                            </p>
+                                                        </div>
+                                                        @if($hasStudentPair)
+                                                            <strong class="mt-2 inline-block text-xs {{ $isCorrectPair ? 'text-emerald-700' : 'text-rose-700' }}">
+                                                                {{ $isCorrectPair ? 'Pasangan sesuai' : 'Pasangan tidak sesuai' }}
+                                                            </strong>
+                                                        @endif
+                                                    </div>
+                                                @empty
+                                                    <p class="text-sm italic text-slate-400">Daftar pasangan tidak tersedia.</p>
+                                                @endforelse
+                                            </div>
                                         @else
                                             <div class="text-sm font-medium text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-200">
-                                                {{ $q->question_type === 'pilihan_ganda' ? $displayAnswer : (is_array($ans->answer) ? implode(', ', $ans->answer) : $ans->answer) }}
+                                                {{ $questionType === 'pilihan_ganda' ? $displayAnswer : (is_array($ans->answer) ? implode(', ', $ans->answer) : $ans->answer) }}
                                             </div>
                                         @endif
                                     @endif

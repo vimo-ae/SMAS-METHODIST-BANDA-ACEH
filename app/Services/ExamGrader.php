@@ -109,12 +109,22 @@ class ExamGrader
                     return [0.0, false];
                 }
                 $match = 0;
+                $wrong = 0;
                 foreach ($key as $left => $right) {
-                    if (isset($ans[$left]) && (string) $ans[$left] === (string) $right) {
+                    if (! array_key_exists($left, $ans)) {
+                        continue;
+                    }
+
+                    if ((string) $ans[$left] === (string) $right) {
                         $match++;
+                    } else {
+                        $wrong++;
                     }
                 }
-                return [round(min($weight, max(0, $weight * $match / count($key))), 2), $match === count($key)];
+                $wrong += count(array_diff_key($ans, $key));
+                $score = max(0, $weight * ($match - $wrong) / count($key));
+                $full = $match === count($key) && $wrong === 0;
+                return [round(min($weight, $score), 2), $full];
         }
 
         return [0.0, false];

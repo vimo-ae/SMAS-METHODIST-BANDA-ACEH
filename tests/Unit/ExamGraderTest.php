@@ -97,16 +97,23 @@ it('awards partial credit for complex choices while penalizing wrong selections 
         ->and($grader->gradeQuestion($question, [1, 3]))->toBe([0.0, false]);
 });
 
-it('awards matching questions by the proportion of correct pairs', function () {
+it('subtracts matching-question points for wrong pairs without going below zero', function () {
     $question = new ExamQuestion([
         'question_type' => 'menjodohkan',
-        'options' => ['left' => ['A', 'B'], 'right' => ['X', 'Y']],
-        'correct_answer' => ['0' => 1, '1' => 0],
+        'options' => ['left' => ['A', 'B', 'C'], 'right' => ['X', 'Y', 'Z']],
+        'correct_answer' => ['0' => 1, '1' => 0, '2' => 2],
         'score_weight' => 3,
     ]);
+    $grader = app(ExamGrader::class);
 
-    expect(app(ExamGrader::class)->gradeQuestion($question, ['0' => 1, '1' => 1]))
-        ->toBe([1.5, false]);
+    expect($grader->gradeQuestion($question, ['0' => 1, '1' => 0, '2' => 2]))
+        ->toBe([3.0, true])
+        ->and($grader->gradeQuestion($question, ['0' => 1, '1' => 1, '2' => 2]))
+        ->toBe([1.0, false])
+        ->and($grader->gradeQuestion($question, ['0' => 0, '1' => 1, '2' => 1]))
+        ->toBe([0.0, false])
+        ->and($grader->gradeQuestion($question, ['0' => 1]))
+        ->toBe([1.0, false]);
 });
 
 it('leaves essay scoring for the teacher', function () {
