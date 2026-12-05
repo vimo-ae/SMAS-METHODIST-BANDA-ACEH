@@ -102,7 +102,7 @@
             addOption() { this.options.push(''); },
             removeOption(index) { if (this.options.length > 2) this.options.splice(index, 1); },
             formatOption(format, event) {
-                const input = event.currentTarget.closest('[data-option-row]')?.querySelector('input[name="options[]"]');
+                const input = event.currentTarget.closest('[data-option-row]')?.querySelector('input[type=text]');
                 if (!input || input.selectionStart === input.selectionEnd) return;
 
                 const characters = format === 'sup'
