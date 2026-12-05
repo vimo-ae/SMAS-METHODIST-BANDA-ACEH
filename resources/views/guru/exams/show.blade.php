@@ -101,6 +101,23 @@
 
             addOption() { this.options.push(''); },
             removeOption(index) { if (this.options.length > 2) this.options.splice(index, 1); },
+            formatOption(format, event) {
+                const input = event.currentTarget.closest('[data-option-row]')?.querySelector('input[name="options[]"]');
+                if (!input || input.selectionStart === input.selectionEnd) return;
+
+                const characters = format === 'sup'
+                    ? { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾' }
+                    : { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉', '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎' };
+                const start = input.selectionStart;
+                const end = input.selectionEnd;
+                const formatted = Array.from(input.value.slice(start, end))
+                    .map(character => characters[character] || character)
+                    .join('');
+
+                input.setRangeText(formatted, start, end, 'select');
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.focus();
+            },
             addBs() { this.bsItems.push({ text: '', flag: 'B' }); },
             removeBs(index) { if (this.bsItems.length > 1) this.bsItems.splice(index, 1); },
             addMatchLeft() { this.matchLeft.push({ text: '', target: 1 }); },
@@ -618,7 +635,7 @@
                             <div class="flex items-center justify-between">
                                 <div>
                                     <label class="text-xs font-bold text-slate-700">Pilihan Jawaban</label>
-                                    <p class="text-[11px] text-slate-400">Pilih salah satu tombol radio sebagai kunci jawaban benar.</p>
+                                    <p class="text-[11px] text-slate-400">Sorot angka dalam opsi, lalu tekan x² atau x₂ untuk memformat pangkat.</p>
                                 </div>
                                 <button type="button" @click="addOption()" class="inline-flex items-center gap-1 text-[11px] font-bold text-[#123B60] bg-white border border-slate-200 px-3 py-1.5 rounded-xl hover:bg-blue-50 transition">
                                     + Tambah Opsi
@@ -627,17 +644,21 @@
 
                             <div class="space-y-2.5">
                                 <template x-for="(opt, index) in options" :key="index">
-                                    <div class="flex items-center justify-between gap-3 bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
+                                    <div data-option-row class="flex flex-wrap items-center justify-between gap-3 bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
                                         <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-extrabold text-slate-700"
                                               x-text="String.fromCharCode(65 + index)">
                                         </span>
-                                        <input type="text"
-                                               name="options[]"
-                                               x-model="options[index]"
-                                               placeholder="Ketik isi pilihan jawaban..."
-                                               :required="type === 'pilihan_ganda'"
-                                               :disabled="type !== 'pilihan_ganda'"
-                                               class="w-full rounded-lg border-slate-300 text-xs focus:border-[#267BB5] focus:ring-[#267BB5]">
+                                        <div class="flex min-w-0 flex-1 items-center gap-1">
+                                            <input type="text"
+                                                   name="options[]"
+                                                   x-model="options[index]"
+                                                   placeholder="Ketik isi pilihan jawaban..."
+                                                   :required="type === 'pilihan_ganda'"
+                                                   :disabled="type !== 'pilihan_ganda'"
+                                                   class="min-w-0 flex-1 rounded-lg border-slate-300 text-xs focus:border-[#267BB5] focus:ring-[#267BB5]">
+                                            <button type="button" @mousedown.prevent @click="formatOption('sup', $event)" title="Jadikan pangkat atas" aria-label="Format sebagai pangkat atas" class="rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-blue-50">x²</button>
+                                            <button type="button" @mousedown.prevent @click="formatOption('sub', $event)" title="Jadikan pangkat bawah" aria-label="Format sebagai pangkat bawah" class="rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-blue-50">x₂</button>
+                                        </div>
                                         <label class="flex items-center gap-1.5 cursor-pointer text-xs font-bold px-3 py-1.5 rounded-lg border transition shrink-0"
                                                :class="singleKey === (index + 1) ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-600'">
                                             <input type="radio"
@@ -663,7 +684,7 @@
                             <div class="flex items-center justify-between">
                                 <div>
                                     <label class="text-xs font-bold text-slate-700">Pilihan Jawaban (Multi Kunci)</label>
-                                    <p class="text-[11px] text-slate-400">Centang semua opsi yang merupakan jawaban benar.</p>
+                                    <p class="text-[11px] text-slate-400">Sorot angka dalam opsi, lalu tekan x² atau x₂ untuk memformat pangkat.</p>
                                 </div>
                                 <button type="button" @click="addOption()" class="inline-flex items-center gap-1 text-[11px] font-bold text-[#123B60] bg-white border border-slate-200 px-3 py-1.5 rounded-xl hover:bg-blue-50 transition">
                                     + Tambah Opsi
@@ -672,16 +693,20 @@
 
                             <div class="space-y-2.5">
                                 <template x-for="(opt, index) in options" :key="index">
-                                    <div class="flex items-center justify-between gap-3 bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
+                                    <div data-option-row class="flex flex-wrap items-center justify-between gap-3 bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
                                         <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-extrabold text-slate-700"
                                               x-text="String.fromCharCode(65 + index)">
                                         </span>
-                                        <input type="text"
-                                               name="options[]"
-                                               x-model="options[index]"
-                                               placeholder="Ketik isi pilihan jawaban..."
-                                               :disabled="type !== 'pilihan_ganda_kompleks'"
-                                               class="w-full rounded-lg border-slate-300 text-xs focus:border-[#267BB5] focus:ring-[#267BB5]">
+                                        <div class="flex min-w-0 flex-1 items-center gap-1">
+                                            <input type="text"
+                                                   name="options[]"
+                                                   x-model="options[index]"
+                                                   placeholder="Ketik isi pilihan jawaban..."
+                                                   :disabled="type !== 'pilihan_ganda_kompleks'"
+                                                   class="min-w-0 flex-1 rounded-lg border-slate-300 text-xs focus:border-[#267BB5] focus:ring-[#267BB5]">
+                                            <button type="button" @mousedown.prevent @click="formatOption('sup', $event)" title="Jadikan pangkat atas" aria-label="Format sebagai pangkat atas" class="rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-blue-50">x²</button>
+                                            <button type="button" @mousedown.prevent @click="formatOption('sub', $event)" title="Jadikan pangkat bawah" aria-label="Format sebagai pangkat bawah" class="rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-blue-50">x₂</button>
+                                        </div>
                                         <label class="flex items-center gap-1.5 cursor-pointer text-xs font-bold px-3 py-1.5 rounded-lg border transition shrink-0"
                                                :class="multiKeys.includes(index + 1) ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-600'">
                                             <input type="checkbox"
