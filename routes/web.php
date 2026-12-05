@@ -272,11 +272,17 @@ Route::middleware(['auth', 'role:guru'])->group(function () {
         Route::get('/{exam}/results', [GuruExam::class, 'results'])
             ->name('results');
 
+        Route::get('/{exam}/results/print', [GuruExam::class, 'printClassResults'])
+            ->name('results.print');
+
+        Route::get('/{exam}/results/print/{session}', [GuruExam::class, 'printStudentResult'])
+            ->name('results.print-student');
+
         Route::post('/{exam}/recalculate', [GuruExam::class, 'recalculate'])
             ->name('recalculate');
 
-        Route::post('/{exam}/questions/weights', [GuruExam::class, 'applyTypeWeights'])
-            ->name('questions.apply-weights');
+        Route::post('/{exam}/questions/weights', [GuruExam::class, 'applySubjectWeights'])
+            ->name('questions.apply-subject-weights');
 
         // Detail sesi ujian
         Route::get('/session/{session}', [GuruExam::class, 'session'])

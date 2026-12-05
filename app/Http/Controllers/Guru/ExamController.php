@@ -11,7 +11,9 @@ use App\Services\Access;
 use App\Services\ExamGrader;
 use App\Services\ExamTokenService;
 use App\Services\QuestionWeightConfiguration;
+use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -110,6 +112,9 @@ class ExamController extends Controller
             'classSubjectTeacher.schoolClass',
             'questions'
         );
+        $subjectName = $exam->classSubjectTeacher?->subject?->name ?? '';
+        $subjectWeightBases = QuestionWeightConfiguration::baseWeightsForSubject($subjectName);
+        $isExactSubject = QuestionWeightConfiguration::isExactSubject($subjectName);
 
         $examToken = null;
         if (config('exam.token_enabled')) {
@@ -128,7 +133,13 @@ class ExamController extends Controller
             ->latest()
             ->get();
 
-        return view('guru.exams.show', compact('exam', 'examToken', 'sourceExams'));
+        return view('guru.exams.show', compact(
+            'exam',
+            'examToken',
+            'sourceExams',
+            'subjectWeightBases',
+            'isExactSubject'
+        ));
     }
 
     public function activeToken(Request $request, Exam $exam, ExamTokenService $examTokens)
@@ -474,49 +485,13 @@ class ExamController extends Controller
         );
     }
 
-    public function applyTypeWeights(Request $request, Exam $exam)
+    public function applySubjectWeights(Request $request, Exam $exam, ExamGrader $grader)
     {
         $this->own($request, $exam);
-
-        $types = array_keys(config('school.question_types'));
-        $combinedType = 'pgk_benar_salah';
-        $acceptedTypes = [...$types, $combinedType];
-        $rules = ['weights' => 'required|array'];
-        foreach ($acceptedTypes as $type) {
-            $rules['weights.'.$type] = ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'];
-        }
-
-        $validated = $request->validate($rules);
-        $submittedWeights = $request->input('weights', []);
-        $unknownTypes = array_diff(array_keys($submittedWeights), $acceptedTypes);
-
-        if ($unknownTypes !== []) {
-            return back()->withErrors([
-                'weights' => 'Tipe soal yang dipilih tidak valid.',
-            ])->withInput();
-        }
-
-        $weights = collect($validated['weights'])
-            ->filter(fn ($weight) => $weight !== null && $weight !== '')
-            ->map(fn ($weight) => (float) $weight);
-
-        if ($weights->has($combinedType)) {
-            $combinedWeight = $weights->pull($combinedType);
-            foreach (['pilihan_ganda_kompleks', 'benar_salah'] as $type) {
-                if (! $weights->has($type)) {
-                    $weights->put($type, $combinedWeight);
-                }
-            }
-        }
-
-        if ($weights->isEmpty()) {
-            return back()->withErrors([
-                'weights' => 'Isi minimal satu bobot tipe soal yang ingin diterapkan.',
-            ])->withInput();
-        }
+        $exam->load('classSubjectTeacher.subject');
 
         $connection = DB::connection('mysql_guru');
-        $updated = $connection->transaction(function () use ($connection, $exam, $weights, $types) {
+        [$updated, $recalculated] = $connection->transaction(function () use ($connection, $exam, $grader) {
             $connection->table('exams')
                 ->where('exam_id', $exam->exam_id)
                 ->lockForUpdate()
@@ -524,34 +499,35 @@ class ExamController extends Controller
 
             $questions = $connection->table('exam_questions')
                 ->where('exam_id', $exam->exam_id)
+                ->orderBy('exam_question_id')
                 ->lockForUpdate()
-                ->get(['question_type']);
-            $counts = $questions->countBy('question_type');
-            $weightsToApply = QuestionWeightConfiguration::forExistingQuestions(
-                $counts->all(),
-                $weights->all(),
-                $types
+                ->get(['exam_question_id', 'question_type']);
+            $weights = QuestionWeightConfiguration::forSubjectQuestions(
+                $questions->pluck('question_type')->all(),
+                $exam->classSubjectTeacher?->subject?->name ?? ''
             );
 
-            $updated = 0;
-
-            foreach ($weightsToApply as $type => $weight) {
+            foreach ($questions->values() as $index => $question) {
                 $connection->table('exam_questions')
-                    ->where('exam_id', $exam->exam_id)
-                    ->where('question_type', $type)
+                    ->where('exam_question_id', $question->exam_question_id)
                     ->update([
-                        'score_weight' => $weight,
+                        'score_weight' => $weights[$index],
                         'updated_at' => now(),
                     ]);
-                $updated += $counts->get($type);
             }
 
-            return $updated;
+            $recalculated = $this->recalculateExamSessions($exam, $grader, $connection);
+
+            return [$questions->count(), $recalculated];
         });
 
         return back()->with(
             'success',
-            "Bobot berhasil diterapkan pada {$updated} soal. Hitung ulang nilai di halaman hasil jika sudah ada sesi yang selesai."
+            "Skema bobot "
+                . (QuestionWeightConfiguration::isExactSubject($exam->classSubjectTeacher?->subject?->name ?? '')
+                    ? 'eksak'
+                    : 'non-eksak')
+                . " diterapkan pada {$updated} soal. Nilai {$recalculated} sesi selesai ikut dihitung ulang."
         );
     }
 
@@ -806,39 +782,144 @@ class ExamController extends Controller
     {
         $this->own($request, $exam);
 
-        $exam->load('classSubjectTeacher');
         $connection = DB::connection('mysql_guru');
-        $sessions = $exam->sessions()
-            ->whereIn('status', ['selesai', 'keluar'])
-            ->get();
-
-        $connection->transaction(function () use ($connection, $exam, $sessions, $grader) {
-            foreach ($sessions as $session) {
-                $grader->gradeAnswers($session, 'mysql_guru');
-
-                $now = now();
-                $connection->table('grades')->upsert(
-                    [[
-                        'students_id' => $session->student_id,
-                        'cst_id' => $exam->cst_id,
-                        'grade_type' => $exam->exam_type,
-                        'assignment_id' => null,
-                        'exam_id' => $exam->exam_id,
-                        'score' => $grader->finalScore($session, 'mysql_guru'),
-                        'graded_by' => null,
-                        'graded_at' => $now,
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ]],
-                    ['students_id', 'exam_id'],
-                    ['score', 'graded_at', 'updated_at']
-                );
-            }
-        });
+        $recalculated = $connection->transaction(
+            fn () => $this->recalculateExamSessions($exam, $grader, $connection)
+        );
 
         return redirect()
             ->route('guru.exams.results', $exam)
-            ->with('success', "Nilai {$sessions->count()} sesi selesai berhasil dihitung ulang.");
+            ->with('success', "Nilai {$recalculated} sesi selesai berhasil dihitung ulang.");
+    }
+
+    public function printClassResults(Request $request, Exam $exam)
+    {
+        $this->own($request, $exam);
+
+        $sessions = $exam->sessions()
+            ->with('student.user')
+            ->get();
+
+        return $this->renderPrintResults($exam, $sessions, false);
+    }
+
+    public function printStudentResult(Request $request, Exam $exam, ExamSession $session)
+    {
+        $this->own($request, $exam);
+        abort_unless((int) $session->exam_id === (int) $exam->exam_id, 404);
+
+        return $this->renderPrintResults(
+            $exam,
+            collect([$session->load('student.user')]),
+            true
+        );
+    }
+
+    private function renderPrintResults(Exam $exam, Collection $sessions, bool $isIndividual)
+    {
+        $exam->load('classSubjectTeacher.subject', 'classSubjectTeacher.schoolClass', 'questions');
+
+        $examResults = DB::connection('mysql_guru')
+            ->table('v_exam_results')
+            ->where('exam_id', $exam->exam_id)
+            ->whereIn('exam_session_id', $sessions->pluck('exam_session_id'))
+            ->get()
+            ->keyBy('exam_session_id');
+
+        $essayQuestionIds = $exam->questions
+            ->where('question_type', 'esai')
+            ->pluck('exam_question_id');
+        $gradedEssayCounts = collect();
+
+        if ($essayQuestionIds->isNotEmpty() && $sessions->isNotEmpty()) {
+            $gradedEssayCounts = DB::connection('mysql_guru')
+                ->table('exam_answers')
+                ->where('exam_id', $exam->exam_id)
+                ->whereIn('question_id', $essayQuestionIds)
+                ->whereIn('students_id', $sessions->pluck('student_id'))
+                ->whereNotNull('graded_at')
+                ->whereNotNull('score')
+                ->select('students_id')
+                ->selectRaw('COUNT(DISTINCT question_id) AS graded_count')
+                ->groupBy('students_id')
+                ->pluck('graded_count', 'students_id');
+        }
+
+        $reports = $sessions
+            ->sortBy(fn (ExamSession $session) => $session->student?->user?->name ?? '')
+            ->values()
+            ->map(function (ExamSession $session) use ($exam, $examResults, $gradedEssayCounts, $essayQuestionIds) {
+                $isFinished = in_array($session->status, ['selesai', 'keluar'], true)
+                    && ! $session->retake_token_required;
+                $result = $examResults->get($session->exam_session_id);
+                $score = $isFinished && $result ? (float) $result->final_score : null;
+                $pendingEssay = $score !== null
+                    && (int) $gradedEssayCounts->get($session->student_id, 0) < $essayQuestionIds->count();
+
+                $status = $session->retake_token_required
+                    ? 'Menunggu token ujian ulang'
+                    : match ($session->status) {
+                        'selesai' => 'Selesai',
+                        'keluar' => 'Dikeluarkan',
+                        default => 'Berlangsung',
+                    };
+
+                return [
+                    'session' => $session,
+                    'student' => $session->student,
+                    'score' => $score,
+                    'status' => $status,
+                    'grade_status' => $score === null
+                        ? '-'
+                        : ($pendingEssay
+                            ? 'Menunggu koreksi esai'
+                            : ($score >= $exam->pass_score ? 'Tuntas' : 'Remedial')),
+                    'score_label' => $pendingEssay ? 'Sementara' : 'Nilai akhir',
+                    'finished_at' => $session->finished_at ?? ($isFinished ? $session->updated_at : null),
+                ];
+            });
+
+        return view('guru.exams.print-results', [
+            'exam' => $exam,
+            'reports' => $reports,
+            'isIndividual' => $isIndividual,
+            'printedAt' => now(),
+        ]);
+    }
+
+    private function recalculateExamSessions(
+        Exam $exam,
+        ExamGrader $grader,
+        Connection $connection
+    ): int {
+        $sessions = ExamSession::on('mysql_guru')
+            ->where('exam_id', $exam->exam_id)
+            ->whereIn('status', ['selesai', 'keluar'])
+            ->get();
+
+        foreach ($sessions as $session) {
+            $grader->gradeAnswers($session, 'mysql_guru');
+
+            $now = now();
+            $connection->table('grades')->upsert(
+                [[
+                    'students_id' => $session->student_id,
+                    'cst_id' => $exam->cst_id,
+                    'grade_type' => $exam->exam_type,
+                    'assignment_id' => null,
+                    'exam_id' => $exam->exam_id,
+                    'score' => $grader->finalScore($session, 'mysql_guru'),
+                    'graded_by' => null,
+                    'graded_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]],
+                ['students_id', 'exam_id'],
+                ['score', 'graded_at', 'updated_at']
+            );
+        }
+
+        return $sessions->count();
     }
 
     public function session(Request $request, ExamSession $session)

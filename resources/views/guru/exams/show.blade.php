@@ -310,21 +310,28 @@
                 $totalWeight = round((float) $exam->questions->sum('score_weight'), 2);
                 $weightIsBalanced = abs($totalWeight - 100) < 0.005;
                 $questionCountsByType = $exam->questions->countBy('question_type');
-                $weightForTypes = function (array $types) use ($exam) {
-                    $weights = $exam->questions
-                        ->whereIn('question_type', $types)
-                        ->pluck('score_weight')
-                        ->map(fn ($weight) => number_format((float) $weight, 2, '.', ''))
-                        ->unique()
-                        ->values();
-
-                    return $weights->count() === 1 ? $weights->first() : '';
-                };
-                $defaultTypeWeights = [
-                    'pilihan_ganda' => $weightForTypes(['pilihan_ganda']),
-                    'pgk_benar_salah' => $weightForTypes(['pilihan_ganda_kompleks', 'benar_salah']),
-                    'menjodohkan' => $weightForTypes(['menjodohkan']),
-                    'esai' => $weightForTypes(['esai']),
+                $weightSections = [
+                    [
+                        'label' => 'Pilihan Ganda',
+                        'count' => $questionCountsByType->get('pilihan_ganda', 0),
+                        'weight' => $subjectWeightBases['pilihan_ganda'],
+                    ],
+                    [
+                        'label' => 'PGK + Benar/Salah',
+                        'count' => $questionCountsByType->get('pilihan_ganda_kompleks', 0)
+                            + $questionCountsByType->get('benar_salah', 0),
+                        'weight' => $subjectWeightBases['pilihan_ganda_kompleks'],
+                    ],
+                    [
+                        'label' => 'Menjodohkan',
+                        'count' => $questionCountsByType->get('menjodohkan', 0),
+                        'weight' => $subjectWeightBases['menjodohkan'],
+                    ],
+                    [
+                        'label' => 'Esai',
+                        'count' => $questionCountsByType->get('esai', 0),
+                        'weight' => $subjectWeightBases['esai'],
+                    ],
                 ];
             @endphp
 
@@ -384,136 +391,46 @@
             </div>
 
             <section class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="question-weights-heading">
-                <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                     <div>
-                        <h3 id="question-weights-heading" class="text-base font-black text-slate-800">Generate Bobot Soal</h3>
+                        <h3 id="question-weights-heading" class="text-base font-black text-slate-800">Skema Bobot Nilai Ujian</h3>
                         <p class="mt-1 text-xs leading-5 text-slate-500">
-                            Jumlah soal terdeteksi otomatis dari bank soal. Atur bobot per tipe; bobot baru akan diterapkan ke semua soal pada tipe tersebut.
+                            Mapel ini termasuk kategori <strong>{{ $isExactSubject ? 'Eksak' : 'Non-eksak' }}</strong>.
+                            PGK dan Benar/Salah memakai bobot kategori PGK.
                         </p>
                     </div>
                     <span class="inline-flex w-fit rounded-full px-3 py-1 text-xs font-bold {{ $weightIsBalanced ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800' }}">
-                        {{ $weightIsBalanced ? 'Komposisi mencapai 100 poin' : ($totalWeight < 100 ? 'Bobot masih kurang dari 100' : 'Bobot melebihi 100') }}
+                        Bobot saat ini: {{ number_format($totalWeight, 2) }} / 100
                     </span>
                 </div>
 
-                <form id="type-weight-form"
-                      action="{{ route('guru.exams.questions.apply-weights', $exam) }}"
-                      method="POST"
-                      class="mt-5 border-t border-slate-100 pt-5">
-                    @csrf
-                    <div class="mb-4">
-                        <h4 class="text-sm font-black text-[#123B60]">Atur Bobot per Tipe — 4 Bagian</h4>
-                        <p class="mt-1 text-xs leading-5 text-slate-500">
-                            Total bobot seluruh soal harus tepat 100 poin. PGK dan Benar/Salah memakai bobot per soal yang sama, sementara jumlahnya dihitung sesuai soal yang sudah ada.
-                        </p>
-                    </div>
-
-                    <div class="grid gap-3 md:grid-cols-2">
-                        <section class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                            <div class="flex items-center justify-between gap-2">
-                                <h5 class="text-xs font-black text-slate-800">Bagian 1 · Pilihan Ganda</h5>
-                                <span class="text-[11px] font-bold text-slate-500"><span data-weight-subtotal="pg">0.00</span> poin</span>
-                            </div>
-                            <div class="mt-3 grid grid-cols-2 gap-3">
-                                <label class="text-[11px] font-semibold text-slate-600">Jumlah soal terdeteksi
-                                    <input type="number" min="0" step="1" data-weight-count="pg" readonly
-                                           value="{{ $questionCountsByType->get('pilihan_ganda', 0) }}"
-                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-sm font-bold text-slate-800">
-                                </label>
-                                <label class="text-[11px] font-semibold text-slate-600">Bobot per soal
-                                    <input type="number" min="0" max="100" step="0.01" name="weights[pilihan_ganda]" data-type-weight="pg"
-                                           value="{{ old('weights.pilihan_ganda', $defaultTypeWeights['pilihan_ganda']) }}"
-                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800">
-                                </label>
-                            </div>
-                        </section>
-
-                        <section class="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
-                            <div class="flex items-center justify-between gap-2">
-                                <h5 class="text-xs font-black text-indigo-950">Bagian 2 · PGK + Benar/Salah</h5>
-                                <span class="text-[11px] font-bold text-indigo-700"><span data-weight-subtotal="pgk_bs">0.00</span> poin</span>
-                            </div>
-                            <div class="mt-1 text-[11px] font-semibold text-indigo-700">
-                                <span data-weight-count-label="pgk">{{ $questionCountsByType->get('pilihan_ganda_kompleks', 0) }}</span> PGK + <span data-weight-count-label="bs">{{ $questionCountsByType->get('benar_salah', 0) }}</span> Benar/Salah
-                                = <span data-weight-count-label="pgk_bs">{{ $questionCountsByType->get('pilihan_ganda_kompleks', 0) + $questionCountsByType->get('benar_salah', 0) }}</span> soal
-                            </div>
-                            <div class="mt-3 grid grid-cols-3 gap-2">
-                                <label class="text-[11px] font-semibold text-slate-600">PGK terdeteksi
-                                    <input type="number" min="0" step="1" data-weight-count="pgk" readonly
-                                           value="{{ $questionCountsByType->get('pilihan_ganda_kompleks', 0) }}"
-                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-sm font-bold text-slate-800">
-                                </label>
-                                <label class="text-[11px] font-semibold text-slate-600">Benar/Salah terdeteksi
-                                    <input type="number" min="0" step="1" data-weight-count="bs" readonly
-                                           value="{{ $questionCountsByType->get('benar_salah', 0) }}"
-                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-sm font-bold text-slate-800">
-                                </label>
-                                <label class="text-[11px] font-semibold text-slate-600">Bobot per soal
-                                    <input type="number" min="0" max="100" step="0.01" name="weights[pgk_benar_salah]" data-type-weight="pgk_bs"
-                                           value="{{ old('weights.pgk_benar_salah', $defaultTypeWeights['pgk_benar_salah']) }}"
-                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800">
-                                </label>
-                            </div>
-                        </section>
-
-                        <section class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                            <div class="flex items-center justify-between gap-2">
-                                <h5 class="text-xs font-black text-slate-800">Bagian 3 · Menjodohkan</h5>
-                                <span class="text-[11px] font-bold text-slate-500"><span data-weight-subtotal="matching">0.00</span> poin</span>
-                            </div>
-                            <div class="mt-3 grid grid-cols-2 gap-3">
-                                <label class="text-[11px] font-semibold text-slate-600">Jumlah soal terdeteksi
-                                    <input type="number" min="0" step="1" data-weight-count="matching" readonly
-                                           value="{{ $questionCountsByType->get('menjodohkan', 0) }}"
-                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-sm font-bold text-slate-800">
-                                </label>
-                                <label class="text-[11px] font-semibold text-slate-600">Bobot per soal
-                                    <input type="number" min="0" max="100" step="0.01" name="weights[menjodohkan]" data-type-weight="matching"
-                                           value="{{ old('weights.menjodohkan', $defaultTypeWeights['menjodohkan']) }}"
-                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800">
-                                </label>
-                            </div>
-                        </section>
-
-                        <section class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                            <div class="flex items-center justify-between gap-2">
-                                <h5 class="text-xs font-black text-slate-800">Bagian 4 · Esai</h5>
-                                <span class="text-[11px] font-bold text-slate-500"><span data-weight-subtotal="essay">0.00</span> poin</span>
-                            </div>
-                            <div class="mt-3 grid grid-cols-2 gap-3">
-                                <label class="text-[11px] font-semibold text-slate-600">Jumlah soal terdeteksi
-                                    <input type="number" min="0" step="1" data-weight-count="essay" readonly
-                                           value="{{ $questionCountsByType->get('esai', 0) }}"
-                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-sm font-bold text-slate-800">
-                                </label>
-                                <label class="text-[11px] font-semibold text-slate-600">Bobot per soal
-                                    <input type="number" min="0" max="100" step="0.01" name="weights[esai]" data-type-weight="essay"
-                                           value="{{ old('weights.esai', $defaultTypeWeights['esai']) }}"
-                                           class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800">
-                                </label>
-                            </div>
-                        </section>
-                    </div>
-
-                    <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-                        <div>
-                            <p class="text-sm font-black text-slate-800">
-                                Total Bobot:
-                                <span id="weights-total" class="text-rose-700">0.00</span> / 100
-                            </p>
-                            <p id="weights-status" class="mt-1 text-[11px] font-semibold text-rose-700">
-                                Total bobot harus tepat 100 poin untuk menerapkan perubahan.
+                <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    @foreach ($weightSections as $section)
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                            <p class="text-xs font-bold text-slate-700">{{ $section['label'] }}</p>
+                            <p class="mt-1 text-[11px] text-slate-500">
+                                {{ $section['count'] }} soal · bobot dasar {{ number_format($section['weight'], 2) }} poin/soal
                             </p>
                         </div>
-                        <button id="generate-weights-button" type="submit" disabled
-                                class="inline-flex items-center gap-2 rounded-xl bg-[#123B60] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0B2B48] disabled:cursor-not-allowed disabled:opacity-40">
-                            Generate Bobot
-                        </button>
-                    </div>
+                    @endforeach
+                </div>
 
-                    <p class="mt-3 text-[11px] leading-5 text-slate-500">
-                        Bobot diterapkan ke seluruh soal pada tipe yang dipilih. Nilai sesi yang sudah selesai perlu dihitung ulang dari halaman hasil.
-                    </p>
+                <p class="mt-4 text-xs leading-5 text-slate-600">
+                    Eksak: PG 2, PGK 3, menjodohkan 2, esai 8. Non-eksak: PG 2, PGK 2,
+                    menjodohkan 2, esai 8. Bobot dibagi proporsional dan dinormalisasi menjadi tepat 100
+                    jika jumlah soal berbeda dari komposisi contoh. Nilai sesi selesai ikut dihitung ulang.
+                </p>
+
+                <form action="{{ route('guru.exams.questions.apply-subject-weights', $exam) }}"
+                      method="POST"
+                      class="mt-4 border-t border-slate-100 pt-4"
+                      onsubmit="return confirm('Terapkan skema bobot {{ $isExactSubject ? 'eksak' : 'non-eksak' }} untuk seluruh soal dan hitung ulang nilai sesi yang sudah selesai?');">
+                    @csrf
+                    <button type="submit"
+                            @disabled($totalQuestions === 0)
+                            class="inline-flex items-center gap-2 rounded-xl bg-[#123B60] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0B2B48] disabled:cursor-not-allowed disabled:opacity-40">
+                        Terapkan Bobot Otomatis
+                    </button>
                     @error('weights')
                         <p class="mt-2 text-xs font-semibold text-rose-700">{{ $message }}</p>
                     @enderror
@@ -1029,114 +946,6 @@
 
         </div>
     </div>
-
-    <script>
-        (() => {
-            const form = document.getElementById('type-weight-form');
-            if (!form) return;
-
-            const countInput = (key) => form.querySelector(`[data-weight-count="${key}"]`);
-            const weightInput = (key) => form.querySelector(`[data-type-weight="${key}"]`);
-            const readCount = (key) => {
-                const input = countInput(key);
-                if (!input || input.value.trim() === '' || !input.checkValidity()) return null;
-                const value = Number(input.value);
-                return Number.isInteger(value) && value >= 0 ? value : null;
-            };
-            const readWeight = (key) => {
-                const input = weightInput(key);
-                if (!input || input.value.trim() === '') return null;
-                if (!input.checkValidity()) return null;
-                const value = Number(input.value);
-                return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
-            };
-            const format = (value) => value.toFixed(2);
-
-            const updateWeightSummary = () => {
-                const pgCount = readCount('pg');
-                const pgkCount = readCount('pgk');
-                const bsCount = readCount('bs');
-                const matchingCount = readCount('matching');
-                const essayCount = readCount('essay');
-                const countsValid = [pgCount, pgkCount, bsCount, matchingCount, essayCount].every(value => value !== null);
-                const safeCounts = {
-                    pg: pgCount || 0,
-                    pgk: pgkCount || 0,
-                    bs: bsCount || 0,
-                    matching: matchingCount || 0,
-                    essay: essayCount || 0,
-                };
-                const groupedCount = safeCounts.pgk + safeCounts.bs;
-                const sectionDefinitions = [
-                    { key: 'pg', count: safeCounts.pg, weightKey: 'pg' },
-                    { key: 'pgk_bs', count: groupedCount, weightKey: 'pgk_bs' },
-                    { key: 'matching', count: safeCounts.matching, weightKey: 'matching' },
-                    { key: 'essay', count: safeCounts.essay, weightKey: 'essay' },
-                ];
-
-                let totalWeight = 0;
-                let weightsValid = true;
-                sectionDefinitions.forEach(section => {
-                    const weight = readWeight(section.weightKey);
-                    const input = weightInput(section.weightKey);
-                    const hasInput = input && input.value.trim() !== '';
-                    if ((section.count > 0 || hasInput) && weight === null) weightsValid = false;
-                    const subtotal = section.count * (weight || 0);
-                    totalWeight += subtotal;
-                    const subtotalElement = form.querySelector(`[data-weight-subtotal="${section.key}"]`);
-                    if (subtotalElement) subtotalElement.textContent = format(subtotal);
-                });
-
-                const output = document.getElementById('weights-total');
-                const status = document.getElementById('weights-status');
-                const button = document.getElementById('generate-weights-button');
-                const hasQuestions = Object.values(safeCounts).some(value => value > 0);
-                const exactlyOneHundred = Math.abs(totalWeight - 100) < 0.005;
-                const canGenerate = countsValid && weightsValid && hasQuestions && exactlyOneHundred;
-
-                if (output) {
-                    output.textContent = `${format(totalWeight)}`;
-                    output.classList.toggle('text-emerald-700', exactlyOneHundred);
-                    output.classList.toggle('text-rose-700', !exactlyOneHundred);
-                }
-                form.querySelector('[data-weight-count-label="pgk"]').textContent = String(safeCounts.pgk);
-                form.querySelector('[data-weight-count-label="bs"]').textContent = String(safeCounts.bs);
-                form.querySelector('[data-weight-count-label="pgk_bs"]').textContent = String(groupedCount);
-
-                if (status) {
-                    if (!countsValid) {
-                        status.textContent = 'Jumlah soal terdeteksi tidak valid.';
-                        status.className = 'mt-1 text-[11px] font-semibold text-rose-700';
-                    } else if (!weightsValid) {
-                        status.textContent = 'Isi bobot per soal untuk setiap tipe yang memiliki soal.';
-                        status.className = 'mt-1 text-[11px] font-semibold text-rose-700';
-                    } else if (!hasQuestions) {
-                        status.textContent = 'Belum ada soal yang dapat diatur bobotnya.';
-                        status.className = 'mt-1 text-[11px] font-semibold text-rose-700';
-                    } else if (!exactlyOneHundred) {
-                        status.textContent = 'Total bobot semua soal harus tepat 100 poin.';
-                        status.className = 'mt-1 text-[11px] font-semibold text-rose-700';
-                    } else {
-                        status.textContent = 'Total bobot tepat 100 poin. Bobot siap diterapkan ke bank soal.';
-                        status.className = 'mt-1 text-[11px] font-semibold text-emerald-700';
-                    }
-                }
-
-                if (button) button.disabled = !canGenerate;
-            };
-
-            form.querySelectorAll('[data-weight-count], [data-type-weight]')
-                .forEach(input => input.addEventListener('input', updateWeightSummary));
-            form.addEventListener('submit', event => {
-                updateWeightSummary();
-                if (document.getElementById('generate-weights-button').disabled) {
-                    event.preventDefault();
-                }
-            });
-
-            updateWeightSummary();
-        })();
-    </script>
 
     @if(isset($examToken) && $examToken)
         <script>

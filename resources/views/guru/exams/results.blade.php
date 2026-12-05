@@ -105,6 +105,12 @@
                         <span class="text-xs font-bold text-[#123B60] bg-[#E8F1F8] px-3 py-1.5 rounded-xl">
                             Total Peserta: {{ $sessions->count() }} Siswa
                         </span>
+                        <a href="{{ route('guru.exams.results.print', $exam) }}"
+                           target="_blank"
+                           rel="noopener"
+                           class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50">
+                            Cetak Rekap Kelas
+                        </a>
                         <form action="{{ route('guru.exams.recalculate', $exam) }}" method="POST" onsubmit="return confirm('Hitung ulang nilai seluruh sesi ujian yang sudah selesai berdasarkan bobot dan kunci saat ini?');">
                             @csrf
                             <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-[#123B60] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#0B2B48]">
@@ -255,6 +261,12 @@
                                                class="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-[#123B60] px-3 py-2 text-center text-[11px] font-bold leading-tight text-white transition-colors hover:bg-[#0B2B48]">
                                                 Cek Detail Jawaban
                                             </a>
+                                            <a href="{{ route('guru.exams.results.print-student', [$exam, $session]) }}"
+                                               target="_blank"
+                                               rel="noopener"
+                                               class="inline-flex min-h-10 w-full items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-center text-[11px] font-bold leading-tight text-slate-700 transition-colors hover:bg-slate-50">
+                                                Cetak Nilai Siswa
+                                            </a>
                                             @if($isFinished && $exam->isOpen())
                                                 <details class="w-full min-w-0 whitespace-normal text-left">
                                                     <summary class="flex min-h-10 w-full cursor-pointer items-center justify-center whitespace-normal break-words rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-center text-[11px] font-bold leading-tight text-amber-800">
@@ -388,6 +400,12 @@
                                 <a href="{{ route('guru.exams.session', $session->exam_session_id) }}"
                                    class="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-[#123B60] px-3 py-2 text-center text-xs font-bold leading-tight text-white transition hover:bg-[#0B2B48]">
                                     Cek Detail Jawaban
+                                </a>
+                                <a href="{{ route('guru.exams.results.print-student', [$exam, $session]) }}"
+                                   target="_blank"
+                                   rel="noopener"
+                                   class="inline-flex min-h-10 w-full items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-center text-xs font-bold leading-tight text-slate-700 transition hover:bg-slate-50">
+                                    Cetak Nilai Siswa
                                 </a>
                                 @if($isFinished && $exam->isOpen())
                                     <details class="min-w-0 w-full whitespace-normal">

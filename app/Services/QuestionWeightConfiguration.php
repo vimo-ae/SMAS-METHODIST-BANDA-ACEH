@@ -2,41 +2,90 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class QuestionWeightConfiguration
 {
-    public static function forExistingQuestions(array $counts, array $weights, array $types): array
+    private const EXACT_SUBJECTS = [
+        'fisika',
+        'biologi',
+        'kimia',
+        'ekonomi',
+        'matematika',
+    ];
+
+    public static function isExactSubject(string $subjectName): bool
     {
-        if ($counts === []) {
+        return in_array(Str::lower(trim($subjectName)), self::EXACT_SUBJECTS, true);
+    }
+
+    public static function baseWeightsForSubject(string $subjectName): array
+    {
+        $complexWeight = self::isExactSubject($subjectName) ? 3 : 2;
+
+        return [
+            'pilihan_ganda' => 2,
+            'pilihan_ganda_kompleks' => $complexWeight,
+            'benar_salah' => $complexWeight,
+            'menjodohkan' => 2,
+            'esai' => 8,
+        ];
+    }
+
+    /**
+     * Return per-question weights in the same order as the supplied question types.
+     * Largest-remainder allocation keeps the stored two-decimal weights at exactly 100 points.
+     */
+    public static function forSubjectQuestions(array $questionTypes, string $subjectName): array
+    {
+        if ($questionTypes === []) {
             throw ValidationException::withMessages([
                 'weights' => 'Belum ada soal yang dapat diatur bobotnya.',
             ]);
         }
 
-        if (array_diff(array_keys($counts), $types) !== []) {
-            throw ValidationException::withMessages([
-                'weights' => 'Ditemukan tipe soal yang tidak dikenali. Periksa kembali bank soal sebelum mengatur bobot.',
-            ]);
-        }
-
-        $totalWeight = 0.0;
-        foreach ($counts as $type => $count) {
-            if (! array_key_exists($type, $weights)) {
+        $baseWeights = self::baseWeightsForSubject($subjectName);
+        $points = [];
+        foreach ($questionTypes as $type) {
+            if (! array_key_exists($type, $baseWeights)) {
                 throw ValidationException::withMessages([
-                    'weights' => 'Isi bobot per soal untuk setiap tipe yang memiliki soal.',
+                    'weights' => 'Ditemukan tipe soal yang tidak dikenali. Periksa kembali bank soal sebelum mengatur bobot.',
                 ]);
             }
 
-            $totalWeight += $count * $weights[$type];
+            $points[] = $baseWeights[$type];
         }
 
-        if (abs($totalWeight - 100) >= 0.005) {
+        $totalBasePoints = array_sum($points);
+        if ($totalBasePoints <= 0) {
             throw ValidationException::withMessages([
-                'weights' => 'Total bobot semua soal harus tepat 100 poin.',
+                'weights' => 'Total bobot soal tidak dapat dihitung.',
             ]);
         }
 
-        return array_intersect_key($weights, $counts);
+        $weightsInCents = [];
+        $remainders = [];
+        foreach ($points as $index => $baseWeight) {
+            $numerator = $baseWeight * 10000;
+            $weightsInCents[$index] = intdiv($numerator, $totalBasePoints);
+            $remainders[$index] = $numerator % $totalBasePoints;
+        }
+
+        $remainingCents = 10000 - array_sum($weightsInCents);
+        $remainderOrder = array_keys($remainders);
+        usort($remainderOrder, function (int $left, int $right) use ($remainders): int {
+            return $remainders[$right] <=> $remainders[$left]
+                ?: $left <=> $right;
+        });
+
+        for ($index = 0; $index < $remainingCents; $index++) {
+            $weightsInCents[$remainderOrder[$index]]++;
+        }
+
+        return array_map(
+            static fn (int $weightInCents): float => $weightInCents / 100,
+            $weightsInCents
+        );
     }
 }
