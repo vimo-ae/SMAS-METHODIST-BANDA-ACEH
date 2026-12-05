@@ -57,6 +57,32 @@ it('interprets string true-false keys and answers instead of treating the string
         ->toBe([1.96, false]);
 });
 
+it('grades JSON-encoded answers for structured question types', function () {
+    $grader = app(ExamGrader::class);
+    $trueFalse = new ExamQuestion([
+        'question_type' => 'benar_salah',
+        'options' => ['Pernyataan A', 'Pernyataan B'],
+        'correct_answer' => [true, false],
+        'score_weight' => 2.94,
+    ]);
+    $complexChoice = new ExamQuestion([
+        'question_type' => 'pilihan_ganda_kompleks',
+        'options' => ['A', 'B', 'C'],
+        'correct_answer' => [0, 2],
+        'score_weight' => 3,
+    ]);
+    $matching = new ExamQuestion([
+        'question_type' => 'menjodohkan',
+        'options' => ['left' => ['A', 'B'], 'right' => ['X', 'Y']],
+        'correct_answer' => ['0' => 1, '1' => 0],
+        'score_weight' => 2,
+    ]);
+
+    expect($grader->gradeQuestion($trueFalse, '[true,false]'))->toBe([2.94, true])
+        ->and($grader->gradeQuestion($complexChoice, '[0,2]'))->toBe([3.0, true])
+        ->and($grader->gradeQuestion($matching, '{"0":1,"1":0}'))->toBe([2.0, true]);
+});
+
 it('awards partial credit for complex choices while penalizing wrong selections without negative scores', function () {
     $question = new ExamQuestion([
         'question_type' => 'pilihan_ganda_kompleks',

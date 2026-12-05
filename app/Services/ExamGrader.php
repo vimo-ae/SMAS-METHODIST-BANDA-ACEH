@@ -57,11 +57,11 @@ class ExamGrader
             case 'pilihan_ganda_kompleks':
                 $optionCount = count((array) $q->options);
                 $key = array_values(array_unique(array_filter(
-                    array_map('intval', (array) $key),
+                    array_map('intval', self::arrayValue($key)),
                     fn (int $index) => $index >= 0 && $index < $optionCount
                 )));
                 $ans = array_values(array_unique(array_filter(
-                    array_map('intval', (array) $answer),
+                    array_map('intval', self::arrayValue($answer)),
                     fn (int $index) => $index >= 0 && $index < $optionCount
                 )));
                 if (empty($key)) {
@@ -74,8 +74,8 @@ class ExamGrader
                 return [round(min($weight, $weight * $ratio), 2), $full];
 
             case 'benar_salah':
-                $key = array_values((array) $key);
-                $ans = array_values((array) $answer);
+                $key = array_values(self::arrayValue($key));
+                $ans = array_values(self::arrayValue($answer));
                 if (empty($key)) {
                     return [0.0, false];
                 }
@@ -103,8 +103,8 @@ class ExamGrader
                 return [min($weight, max(0.0, $score)), $allCorrect];
 
             case 'menjodohkan':
-                $key = (array) $key;
-                $ans = (array) $answer;
+                $key = self::arrayValue($key);
+                $ans = self::arrayValue($answer);
                 if (empty($key)) {
                     return [0.0, false];
                 }
@@ -137,6 +137,17 @@ class ExamGrader
         }
 
         return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+    }
+
+    private static function arrayValue(mixed $value): array
+    {
+        if (is_string($value)) {
+            $decoded = json_decode($value, true);
+
+            return is_array($decoded) ? $decoded : [];
+        }
+
+        return is_array($value) ? $value : [];
     }
 
     /**
