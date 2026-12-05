@@ -88,8 +88,9 @@ class ExamGrader
                         continue;
                     }
 
-                    $answerValue = filter_var($ans[$i], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-                    if ($answerValue === null || $answerValue !== (bool) $k) {
+                    $answerValue = self::booleanValue($ans[$i]);
+                    $keyValue = self::booleanValue($k);
+                    if ($answerValue === null || $keyValue === null || $answerValue !== $keyValue) {
                         $allCorrect = false;
                     } else {
                         $correctCount++;
@@ -117,6 +118,25 @@ class ExamGrader
         }
 
         return [0.0, false];
+    }
+
+    public static function booleanValue(mixed $value): ?bool
+    {
+        if (is_string($value)) {
+            $normalized = strtolower(trim($value));
+            if (in_array($normalized, ['benar', 'b'], true)) {
+                return true;
+            }
+            if (in_array($normalized, ['salah', 's'], true)) {
+                return false;
+            }
+        }
+
+        if (! is_bool($value) && ! is_int($value) && ! is_string($value)) {
+            return null;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
     }
 
     /**

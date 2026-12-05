@@ -43,6 +43,20 @@ it('rounds partial true-false credit to two decimals and never exceeds the quest
         ->toBe([0.67, false]);
 });
 
+it('interprets string true-false keys and answers instead of treating the string false as true', function () {
+    $question = new ExamQuestion([
+        'question_type' => 'benar_salah',
+        'options' => ['A', 'B', 'C'],
+        'correct_answer' => ['true', 'false', 'true'],
+        'score_weight' => 2.94,
+    ]);
+
+    expect(app(ExamGrader::class)->gradeQuestion($question, ['true', 'false', 'benar']))
+        ->toBe([2.94, true])
+        ->and(app(ExamGrader::class)->gradeQuestion($question, ['true', 'true', 'benar']))
+        ->toBe([1.96, false]);
+});
+
 it('awards partial credit for complex choices while penalizing wrong selections without negative scores', function () {
     $question = new ExamQuestion([
         'question_type' => 'pilihan_ganda_kompleks',

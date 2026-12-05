@@ -172,6 +172,23 @@
                                 $answer = $ans?->answer;
                                 $answerValue = is_array($answer) ? (array_values($answer)[0] ?? null) : $answer;
                                 $displayAnswer = $answerValue;
+                                $toValues = static function ($value): array {
+                                    if (is_array($value)) {
+                                        return array_values($value);
+                                    }
+
+                                    if (! is_string($value)) {
+                                        return [];
+                                    }
+
+                                    $decoded = json_decode($value, true);
+
+                                    return json_last_error() === JSON_ERROR_NONE && is_array($decoded)
+                                        ? array_values($decoded)
+                                        : [];
+                                };
+                                $trueFalseAnswers = $toValues($answer);
+                                $trueFalseKeys = $toValues($q->correct_answer);
                                 if ($q->question_type === 'pilihan_ganda' && $answerValue !== null) {
                                     $optionValues = (array) $q->options;
                                     $optionKeys = array_keys($optionValues);
@@ -228,7 +245,56 @@
                                 <div class="mt-4 pt-4 border-t border-slate-100">
                                     <p class="text-[11px] font-bold text-slate-400 uppercase mb-2">Jawaban Siswa:</p>
                                     
-                                    @if(!$ans || (blank($ans->answer) && blank($ans->answer_file)))
+                                    @if($q->question_type === 'benar_salah')
+                                        <div class="space-y-2">
+                                            @forelse((array) $q->options as $bsIdx => $statement)
+                                                @php
+                                                    $hasStudentAnswer = array_key_exists($bsIdx, $trueFalseAnswers);
+                                                    $studentChoice = $hasStudentAnswer
+                                                        ? \App\Services\ExamGrader::booleanValue($trueFalseAnswers[$bsIdx])
+                                                        : null;
+                                                    $keyChoice = array_key_exists($bsIdx, $trueFalseKeys)
+                                                        ? \App\Services\ExamGrader::booleanValue($trueFalseKeys[$bsIdx])
+                                                        : null;
+                                                    $studentLabel = ! $hasStudentAnswer
+                                                        ? 'Belum dijawab'
+                                                        : ($studentChoice === null
+                                                            ? 'Jawaban tidak dikenali'
+                                                            : ($studentChoice ? 'Benar' : 'Salah'));
+                                                    $keyLabel = $keyChoice === null
+                                                        ? 'Kunci tidak terbaca'
+                                                        : ($keyChoice ? 'Benar' : 'Salah');
+                                                    $isCorrect = $hasStudentAnswer
+                                                        && $studentChoice !== null
+                                                        && $keyChoice !== null
+                                                        && $studentChoice === $keyChoice;
+                                                @endphp
+                                                <div class="rounded-lg border p-3 {{ $isCorrect ? 'border-emerald-200 bg-emerald-50/60' : ($hasStudentAnswer ? 'border-rose-200 bg-rose-50/50' : 'border-slate-200 bg-slate-50') }}">
+                                                    <p class="text-sm text-slate-700">
+                                                        <span class="mr-1 text-xs font-bold text-slate-400">{{ $bsIdx + 1 }}.</span>
+                                                        {{ $statement }}
+                                                    </p>
+                                                    <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs">
+                                                        <span class="text-slate-600">
+                                                            Jawaban siswa: <strong>{{ $studentLabel }}</strong>
+                                                        </span>
+                                                        <span class="text-[#123B60]">
+                                                            Kunci jawaban: <strong>{{ $keyLabel }}</strong>
+                                                        </span>
+                                                        @if($hasStudentAnswer && $keyChoice !== null)
+                                                            <strong class="{{ $isCorrect ? 'text-emerald-700' : 'text-rose-700' }}">
+                                                                {{ $isCorrect ? 'Sesuai' : 'Tidak sesuai' }}
+                                                            </strong>
+                                                        @endif
+                                                    </div>
+                                                </div>
+                                            @empty
+                                                <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                                                    Pernyataan Benar/Salah untuk soal ini tidak tersedia.
+                                                </div>
+                                            @endforelse
+                                        </div>
+                                    @elseif(!$ans || (blank($ans->answer) && blank($ans->answer_file)))
                                         <div class="text-xs font-semibold text-slate-400 italic bg-slate-50 p-3 rounded-lg border border-slate-100">
                                             Siswa tidak menjawab soal ini.
                                         </div>
