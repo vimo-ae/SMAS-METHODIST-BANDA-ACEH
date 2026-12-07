@@ -1,0 +1,42 @@
+{
+  "license": "Unsplash License",
+  "license_url": "https://unsplash.com/license",
+  "images": {
+    "inggris.png": {
+      "author": "Ivan Shilov",
+      "source": "https://unsplash.com/photos/everyday-english-book-ucUB9wxkPgY"
+    },
+    "sejarah.png": {
+      "author": "Andrea De Santis",
+      "source": "https://unsplash.com/photos/a-large-room-filled-with-statues-and-a-skylight-9G7mQy91Jm8"
+    },
+    "geografi.png": {
+      "author": "Kyle Glenn",
+      "source": "https://unsplash.com/photos/desk-globe-on-table-nXt5HtLmlgE"
+    },
+    "ekonomi.png": {
+      "author": "Nick Chong",
+      "source": "https://unsplash.com/photos/screen-showing-bitcoin-trading-chart-N__BnvQ_w18"
+    },
+    "sosiologi.png": {
+      "author": "Vitaly Gariev",
+      "source": "https://unsplash.com/photos/students-talking-and-studying-in-a-lecture-hall-wAgfqXpYqug"
+    },
+    "agama.png": {
+      "author": "Aaron Burden",
+      "source": "https://unsplash.com/photos/bible-page-on-gray-concrete-surface-9zsHNt5OpqE"
+    },
+    "pjok.png": {
+      "author": "Kyle Pham",
+      "source": "https://unsplash.com/photos/girls-playing-soccer-njuYs5kFJ3s"
+    },
+    "seni-budaya.png": {
+      "author": "Vitaly Gariev",
+      "source": "https://unsplash.com/photos/artist-working-on-a-painting-in-a-studio-IIisONUL2d8"
+    },
+    "ppkn.png": {
+      "author": "Hobi Industri",
+      "source": "https://unsplash.com/photos/shallow-focus-photo-of-people-holding-indonesia-flag-7tXqXcVcLDM"
+    }
+  }
+}

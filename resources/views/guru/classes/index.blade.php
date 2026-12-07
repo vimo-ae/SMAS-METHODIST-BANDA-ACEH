@@ -958,20 +958,19 @@
                                     $map = [
                                         'matematika' => 'matematika.jpg', 'biologi' => 'biologi.jpg', 'kimia' => 'kimia.jpg',
                                         'fisika' => 'fisika.jpg', 'indonesia' => 'indonesia.jpg', 'bahasa indonesia' => 'indonesia.jpg',
-                                        'informatika' => 'informatika.jpg', 'inggris' => 'inggris.svg', 'sejarah' => 'sejarah.svg',
-                                        'geografi' => 'geografi.svg', 'ekonomi' => 'ekonomi.svg', 'sosiologi' => 'sosiologi.svg',
-                                        'agama' => 'agama.svg', 'pjok' => 'pjok.svg', 'seni' => 'seni-budaya.svg', 'ppkn' => 'ppkn.svg',
+                                        'informatika' => 'informatika.jpg', 'inggris' => 'inggris.png', 'sejarah' => 'sejarah.png',
+                                        'geografi' => 'geografi.png', 'ekonomi' => 'ekonomi.png', 'sosiologi' => 'sosiologi.png',
+                                        'agama' => 'agama.png', 'pjok' => 'pjok.png', 'seni' => 'seni-budaya.png', 'ppkn' => 'ppkn.png',
                                     ];
                                     foreach ($map as $k => $f) {
                                         if (str_contains($subjectLower, $k)) {
-                                            $jpg = preg_replace('/\.(svg|png)$/i', '.jpg', $f);
-                                            $svg = preg_replace('/\.(jpg|png)$/i', '.svg', $f);
-                                            if (file_exists(public_path('images/subjects/' . $jpg))) {
-                                                $theme['image'] = asset('images/subjects/' . $jpg);
-                                                break;
-                                            } elseif (file_exists(public_path('images/subjects/' . $svg))) {
-                                                $theme['image'] = asset('images/subjects/' . $svg);
-                                                break;
+                                            $assetName = pathinfo($f, PATHINFO_FILENAME);
+                                            foreach (['jpg', 'png'] as $extension) {
+                                                $imageFile = $assetName . '.' . $extension;
+                                                if (file_exists(public_path('images/subjects/' . $imageFile))) {
+                                                    $theme['image'] = asset('images/subjects/' . $imageFile);
+                                                    break 2;
+                                                }
                                             }
                                         }
                                     }

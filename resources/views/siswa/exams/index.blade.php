@@ -106,16 +106,16 @@
                 'biologi' => ['symbol' => 'BIO', 'category' => 'BIOLOGI', 'image' => 'biologi.jpg', 'gradient' => 'linear-gradient(135deg, #06282d 0%, #0d5f66 100%)'],
                 'kimia' => ['symbol' => 'KIM', 'category' => 'KIMIA', 'image' => 'kimia.jpg', 'gradient' => 'linear-gradient(135deg, #10263f 0%, #1a568a 100%)'],
                 'indonesia' => ['symbol' => 'IDN', 'category' => 'BAHASA INDONESIA', 'image' => 'indonesia.jpg', 'gradient' => 'linear-gradient(135deg, #301712 0%, #7d3725 100%)'],
-                'inggris' => ['symbol' => 'ENG', 'category' => 'BAHASA INGGRIS', 'image' => 'inggris.svg', 'gradient' => 'linear-gradient(135deg, #18223c 0%, #29457a 100%)'],
+                'inggris' => ['symbol' => 'ENG', 'category' => 'BAHASA INGGRIS', 'image' => 'inggris.png', 'gradient' => 'linear-gradient(135deg, #18223c 0%, #29457a 100%)'],
                 'informatika' => ['symbol' => 'TIK', 'category' => 'INFORMATIKA', 'image' => 'informatika.jpg', 'gradient' => 'linear-gradient(135deg, #092338 0%, #104a75 100%)'],
-                'sejarah' => ['symbol' => 'SEJ', 'category' => 'SEJARAH', 'image' => 'sejarah.svg', 'gradient' => 'linear-gradient(135deg, #2b1f13 0%, #694a28 100%)'],
-                'geografi' => ['symbol' => 'GEO', 'category' => 'GEOGRAFI', 'image' => 'geografi.svg', 'gradient' => 'linear-gradient(135deg, #0f281e 0%, #1f6146 100%)'],
-                'ekonomi' => ['symbol' => 'EKO', 'category' => 'EKONOMI', 'image' => 'ekonomi.svg', 'gradient' => 'linear-gradient(135deg, #132438 0%, #1f5080 100%)'],
-                'sosiologi' => ['symbol' => 'SOS', 'category' => 'SOSIOLOGI', 'image' => 'sosiologi.svg', 'gradient' => 'linear-gradient(135deg, #281a33 0%, #5a3575 100%)'],
-                'agama' => ['symbol' => 'AGM', 'category' => 'PENDIDIKAN AGAMA', 'image' => 'agama.svg', 'gradient' => 'linear-gradient(135deg, #1f2716 0%, #4a5c2d 100%)'],
-                'pjok' => ['symbol' => 'PJK', 'category' => 'PJOK', 'image' => 'pjok.svg', 'gradient' => 'linear-gradient(135deg, #162a33 0%, #255d73 100%)'],
-                'seni' => ['symbol' => 'SBD', 'category' => 'SENI BUDAYA', 'image' => 'seni-budaya.svg', 'gradient' => 'linear-gradient(135deg, #2d182b 0%, #6e2e68 100%)'],
-                'pkn' => ['symbol' => 'PKN', 'category' => 'PPKN', 'image' => 'ppkn.svg', 'gradient' => 'linear-gradient(135deg, #30141b 0%, #732a3d 100%)'],
+                'sejarah' => ['symbol' => 'SEJ', 'category' => 'SEJARAH', 'image' => 'sejarah.png', 'gradient' => 'linear-gradient(135deg, #2b1f13 0%, #694a28 100%)'],
+                'geografi' => ['symbol' => 'GEO', 'category' => 'GEOGRAFI', 'image' => 'geografi.png', 'gradient' => 'linear-gradient(135deg, #0f281e 0%, #1f6146 100%)'],
+                'ekonomi' => ['symbol' => 'EKO', 'category' => 'EKONOMI', 'image' => 'ekonomi.png', 'gradient' => 'linear-gradient(135deg, #132438 0%, #1f5080 100%)'],
+                'sosiologi' => ['symbol' => 'SOS', 'category' => 'SOSIOLOGI', 'image' => 'sosiologi.png', 'gradient' => 'linear-gradient(135deg, #281a33 0%, #5a3575 100%)'],
+                'agama' => ['symbol' => 'AGM', 'category' => 'PENDIDIKAN AGAMA', 'image' => 'agama.png', 'gradient' => 'linear-gradient(135deg, #1f2716 0%, #4a5c2d 100%)'],
+                'pjok' => ['symbol' => 'PJK', 'category' => 'PJOK', 'image' => 'pjok.png', 'gradient' => 'linear-gradient(135deg, #162a33 0%, #255d73 100%)'],
+                'seni' => ['symbol' => 'SBD', 'category' => 'SENI BUDAYA', 'image' => 'seni-budaya.png', 'gradient' => 'linear-gradient(135deg, #2d182b 0%, #6e2e68 100%)'],
+                'pkn' => ['symbol' => 'PKN', 'category' => 'PPKN', 'image' => 'ppkn.png', 'gradient' => 'linear-gradient(135deg, #30141b 0%, #732a3d 100%)'],
             ];
 
             $aliases = [
@@ -152,12 +152,13 @@
 
             $imgUrl = null;
             if (!empty($t['image'])) {
-                $jpgName = preg_replace('/\.(svg|png)$/i', '.jpg', $t['image']);
-                $svgName = preg_replace('/\.(jpg|png)$/i', '.svg', $t['image']);
-                if (file_exists(public_path('images/subjects/' . $jpgName))) {
-                    $imgUrl = asset('images/subjects/' . $jpgName);
-                } elseif (file_exists(public_path('images/subjects/' . $svgName))) {
-                    $imgUrl = asset('images/subjects/' . $svgName);
+                $assetName = pathinfo($t['image'], PATHINFO_FILENAME);
+                foreach (['jpg', 'png'] as $extension) {
+                    $imageFile = $assetName . '.' . $extension;
+                    if (file_exists(public_path('images/subjects/' . $imageFile))) {
+                        $imgUrl = asset('images/subjects/' . $imageFile);
+                        break;
+                    }
                 }
             }
 
