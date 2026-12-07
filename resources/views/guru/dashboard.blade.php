@@ -1372,6 +1372,11 @@
                                         }
                                     }
                                 }
+
+                                $theme['image'] = \App\Support\SubjectImage::urlFor(
+                                    $class->subject_name ?? null,
+                                    $class->subject_code ?? null
+                                ) ?? ($theme['image'] ?? null);
                             @endphp
 
                             {{-- KARTU KELAS: LANGSUNG BISA DIKLIK --}}
@@ -1644,6 +1649,7 @@
 
                                 <div class="mt-5 flex items-center justify-between gap-2 pt-2">
                                     <a href="{{ route('guru.exams.results', $exam) }}"
+                                       target="_self"
                                        class="text-xs font-bold text-emerald-700 hover:text-emerald-900 transition">
                                         Periksa Hasil →
                                     </a>

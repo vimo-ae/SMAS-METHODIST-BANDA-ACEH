@@ -31,7 +31,7 @@
             {{-- BREADCRUMB dan TOMBOL KEMBALI --}}
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2 text-xs font-medium text-slate-400">
-                    <a href="{{ route('guru.exams.results', $exam) }}" class="transition hover:text-blue-600">
+                    <a href="{{ route('guru.exams.results', $exam) }}" target="_self" class="transition hover:text-blue-600">
                         Hasil Ujian
                     </a>
                     <span>/</span>
@@ -39,6 +39,7 @@
                 </div>
 
                 <a href="{{ route('guru.exams.results', $exam) }}"
+                   target="_self"
                    class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700">
                     <span>←</span>
                     <span>Kembali ke Daftar Nilai</span>

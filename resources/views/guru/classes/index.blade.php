@@ -976,6 +976,11 @@
                                         }
                                     }
                                 }
+
+                                $theme['image'] = \App\Support\SubjectImage::urlFor(
+                                    $subjectName,
+                                    $class->subject_code ?? null
+                                ) ?? ($theme['image'] ?? null);
                             @endphp
 
                             <a href="{{ route('guru.classes.show', $class->cst_id) }}"

@@ -35,7 +35,7 @@
 
     <div class="mx-auto max-w-5xl space-y-5 py-5">
         <div class="no-print flex flex-wrap items-center justify-between gap-3">
-            <a href="{{ route('guru.exams.results', $exam) }}"
+            <a href="{{ route('guru.exams.results', $exam) }}" target="_self"
                class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                 Kembali ke Hasil Ujian
             </a>
@@ -55,7 +55,7 @@
                 <p class="mt-1 text-base font-semibold">{{ $exam->title }}</p>
             </header>
 
-            <dl class="mt-5 grid grid-cols-2 gap-x-8 gap-y-2 text-sm md:grid-cols-4">
+            <dl class="mt-5 grid grid-cols-2 gap-x-8 gap-y-2 text-sm md:grid-cols-5">
                 <div>
                     <dt class="text-slate-500">Kelas</dt>
                     <dd class="font-bold">{{ $exam->classSubjectTeacher?->schoolClass?->name ?? '-' }}</dd>
@@ -72,7 +72,13 @@
                     <dt class="text-slate-500">KKM</dt>
                     <dd class="font-bold">{{ number_format((float) $exam->pass_score, 2) }}</dd>
                 </div>
+                <div>
+                    <dt class="text-slate-500">Guru Pengampu</dt>
+                    <dd class="font-bold">{{ $exam->classSubjectTeacher?->teacher?->user?->name ?? '-' }}</dd>
+                </div>
             </dl>
+
+            <hr class="my-5 border-t-2 border-slate-800">
 
             @if ($isIndividual && $reports->isNotEmpty())
                 @php($report = $reports->first())
