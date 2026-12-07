@@ -9,7 +9,7 @@
             <div class="text-uppercase tracking-wide text-accent fw-bold small mb-1">Akademik</div>
             <h2 class="fw-bold mb-1 text-dark">Atur Roster Guru</h2>
             <p class="text-muted-portal mb-0">
-                Buat dan kelola jadwal mengajar berdasarkan penugasan kelas mata pelajaran.
+                Jadwal ini digunakan bersama oleh admin, guru, dan siswa untuk tahun ajaran {{ \App\Services\RosterService::ACADEMIC_YEAR }}.
             </p>
         </div>
     </div>
@@ -45,56 +45,75 @@
                 <h5 class="fw-bold mb-0 text-dark">Buat Jadwal Roster</h5>
             </div>
 
-            @if($assignments->isEmpty())
-                <div class="alert alert-info mb-0">
-                    Belum ada penugasan kelas mata pelajaran dengan guru aktif.
-                    <a href="{{ route('admin.cst.create') }}" class="alert-link">Buat penugasan kelas mapel terlebih dahulu.</a>
-                </div>
-            @else
-                <form action="{{ route('admin.roster.store') }}" method="POST">
-                    @csrf
-                    <div class="row g-3 align-items-end">
-                        <div class="col-12 col-xl-5">
-                            <label for="cst_id" class="form-label fw-semibold">Kelas, Mata Pelajaran, dan Guru</label>
-                            <select id="cst_id" name="cst_id" class="form-select" required>
-                                <option value="">-- Pilih Penugasan --</option>
-                                @foreach($assignments as $assignment)
-                                    <option value="{{ $assignment->cst_id }}" @selected(old('cst_id') === $assignment->cst_id)>
-                                        {{ $assignment->class_name }} — {{ $assignment->subject_name }} — {{ $assignment->teacher_name ?? $assignment->teacher_id }}
-                                        ({{ $assignment->academic_year }}, {{ ucfirst($assignment->semester) }})
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-12 col-sm-4 col-xl-2">
-                            <label for="day" class="form-label fw-semibold">Hari</label>
-                            <select id="day" name="day" class="form-select" required>
-                                @foreach(['senin' => 'Senin', 'selasa' => 'Selasa', 'rabu' => 'Rabu', 'kamis' => 'Kamis', 'jumat' => 'Jumat', 'sabtu' => 'Sabtu'] as $day => $label)
-                                    <option value="{{ $day }}" @selected(old('day', 'senin') === $day)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-6 col-sm-4 col-xl-2">
-                            <label for="start_time" class="form-label fw-semibold">Jam Mulai</label>
-                            <input id="start_time" name="start_time" type="time" class="form-control"
-                                   value="{{ old('start_time', '07:30') }}" required>
-                        </div>
-                        <div class="col-6 col-sm-4 col-xl-2">
-                            <label for="end_time" class="form-label fw-semibold">Jam Selesai</label>
-                            <input id="end_time" name="end_time" type="time" class="form-control"
-                                   value="{{ old('end_time', '08:10') }}" required>
-                        </div>
-                        <div class="col-12 col-xl-1 d-grid">
-                            <button type="submit" class="btn btn-portal-primary">
-                                <i class="bi bi-plus-lg me-1"></i> Buat
-                            </button>
-                        </div>
+            <form action="{{ route('admin.roster.store') }}" method="POST">
+                @csrf
+                <div class="row g-3 align-items-end">
+                    <div class="col-12 col-md-6 col-xl-3">
+                        <label for="class_name" class="form-label fw-semibold">Kelas</label>
+                        <select id="class_name" name="class_name" class="form-select" required>
+                            <option value="">-- Pilih Kelas --</option>
+                            @foreach($classes as $className => $classInfo)
+                                <option value="{{ $className }}" @selected(old('class_name') === $className)>
+                                    {{ $className }}
+                                </option>
+                            @endforeach
+                        </select>
                     </div>
-                    <p class="text-muted-portal small mt-3 mb-0">
-                        Sistem menolak jadwal yang bentrok dengan kelas atau guru pada hari dan waktu yang sama.
-                    </p>
-                </form>
-            @endif
+                    <div class="col-6 col-md-3 col-xl-2">
+                        <label for="day" class="form-label fw-semibold">Hari</label>
+                        <select id="day" name="day" class="form-select" required>
+                            @foreach(['senin' => 'Senin', 'selasa' => 'Selasa', 'rabu' => 'Rabu', 'kamis' => 'Kamis', 'jumat' => 'Jumat', 'sabtu' => 'Sabtu'] as $day => $label)
+                                <option value="{{ $day }}" @selected(old('day', 'senin') === $day)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-3 col-xl-1">
+                        <label for="lesson" class="form-label fw-semibold">Jam ke</label>
+                        <input id="lesson" name="lesson" type="number" min="1" max="20"
+                               class="form-control" value="{{ old('lesson', 1) }}" required>
+                    </div>
+                    <div class="col-6 col-md-3 col-xl-1">
+                        <label for="start_time" class="form-label fw-semibold">Mulai</label>
+                        <input id="start_time" name="start_time" type="time" class="form-control"
+                               value="{{ old('start_time', '07:30') }}" required>
+                    </div>
+                    <div class="col-6 col-md-3 col-xl-1">
+                        <label for="end_time" class="form-label fw-semibold">Selesai</label>
+                        <input id="end_time" name="end_time" type="time" class="form-control"
+                               value="{{ old('end_time', '08:10') }}" required>
+                    </div>
+                    <div class="col-12 col-md-6 col-xl-2">
+                        <label for="subject_code" class="form-label fw-semibold">Mata Pelajaran</label>
+                        <select id="subject_code" name="subject_code" class="form-select" required>
+                            <option value="">-- Pilih Mapel --</option>
+                            @foreach($subjects as $code => $subject)
+                                <option value="{{ $code }}" @selected(old('subject_code') === $code)>
+                                    {{ $subject['name'] }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-6 col-xl-2">
+                        <label for="teacher_code" class="form-label fw-semibold">Guru</label>
+                        <select id="teacher_code" name="teacher_code" class="form-select" required>
+                            <option value="">-- Pilih Guru --</option>
+                            @foreach($teachers as $code => $teacher)
+                                <option value="{{ $code }}" @selected(old('teacher_code') === $code)>
+                                    {{ $teacher['name'] }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-12 d-grid d-md-flex justify-content-md-end">
+                        <button type="submit" class="btn btn-portal-primary">
+                            <i class="bi bi-plus-lg me-1"></i> Buat Jadwal
+                        </button>
+                    </div>
+                </div>
+                <p class="text-muted-portal small mt-3 mb-0">
+                    Jadwal bentrok untuk kelas atau guru yang sama akan ditolak. Perubahan juga tampil di roster guru.
+                </p>
+            </form>
         </section>
 
         <section class="portal-card overflow-hidden">
@@ -109,39 +128,37 @@
                     <thead class="text-muted-portal small border-bottom border-secondary bg-light">
                         <tr>
                             <th class="ps-4">Hari / Waktu</th>
+                            <th>Jam ke</th>
                             <th>Kelas</th>
-                            <th>Mata Pelajaran</th>
+                            <th>Mata Pelajaran / Kegiatan</th>
                             <th>Guru</th>
-                            <th>Tahun Ajaran / Semester</th>
                             <th class="text-end pe-4">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse($schedules as $schedule)
+                            @php
+                                $isActivity = $schedule->is_break || $schedule->is_special;
+                                $activityName = $schedule->activity ?: ($schedule->is_break ? 'Istirahat' : 'Kegiatan Khusus');
+                                $scheduleName = $isActivity
+                                    ? $activityName
+                                    : ($subjects[$schedule->subject_code]['name'] ?? $schedule->subject_code);
+                            @endphp
                             <tr>
                                 <td class="ps-4">
                                     <div class="fw-bold text-dark">{{ ucfirst($schedule->day) }}</div>
-                                    <small class="text-muted-portal">
-                                        {{ substr($schedule->start_time, 0, 5) }}–{{ substr($schedule->end_time, 0, 5) }}
-                                    </small>
+                                    <small class="text-muted-portal">{{ $schedule->time_label }}</small>
                                 </td>
-                                <td class="fw-semibold text-dark">{{ $schedule->class_name }}</td>
-                                <td>{{ $schedule->subject_name }}</td>
-                                <td>{{ $schedule->teacher_name ?? '-' }}</td>
-                                <td>
-                                    <span class="badge bg-info-subtle text-info-emphasis">
-                                        {{ $schedule->academic_year }} · {{ ucfirst($schedule->semester) }}
-                                    </span>
-                                </td>
+                                <td>{{ $schedule->lesson }}</td>
+                                <td class="fw-semibold text-dark">{{ $schedule->class_name ?? 'Semua kelas' }}</td>
+                                <td>{{ $scheduleName }}</td>
+                                <td>{{ $teachers[$schedule->teacher_code]['name'] ?? '-' }}</td>
                                 <td class="text-end pe-4">
                                     <form action="{{ route('admin.roster.destroy') }}" method="POST"
-                                          onsubmit="return confirm({{ \Illuminate\Support\Js::from('Hapus jadwal ' . $schedule->subject_name . ' untuk kelas ' . $schedule->class_name . '?') }})">
+                                          onsubmit="return confirm({{ \Illuminate\Support\Js::from('Hapus jadwal ' . $scheduleName . '?') }})">
                                         @csrf
                                         @method('DELETE')
-                                        <input type="hidden" name="cst_id" value="{{ $schedule->cst_id }}">
-                                        <input type="hidden" name="day" value="{{ $schedule->day }}">
-                                        <input type="hidden" name="start_time" value="{{ $schedule->start_time }}">
-                                        <input type="hidden" name="end_time" value="{{ $schedule->end_time }}">
+                                        <input type="hidden" name="id" value="{{ $schedule->id }}">
                                         <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Hapus jadwal">
                                             <i class="bi bi-trash"></i>
                                         </button>

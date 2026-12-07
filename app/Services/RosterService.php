@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\DB;
+
 class RosterService
 {
     public const ACADEMIC_YEAR = '2026 - 2027';
@@ -361,6 +363,86 @@ class RosterService
      * Data Roster Pelajaran Lengkap Mingguan (Senin - Sabtu).
      */
     public static function getRosterData(): array
+    {
+        $connection = DB::connection();
+        if (! $connection->getSchemaBuilder()->hasTable('roster_entries')) {
+            return self::getDefaultRosterData();
+        }
+
+        $entries = $connection->table('roster_entries')
+            ->where('academic_year', self::ACADEMIC_YEAR)
+            ->orderBy('start_time')
+            ->orderBy('id')
+            ->get();
+
+        $dayNames = [
+            'senin' => 'Senin',
+            'selasa' => 'Selasa',
+            'rabu' => 'Rabu',
+            'kamis' => 'Kamis',
+            'jumat' => 'Jumat',
+            'sabtu' => 'Sabtu',
+        ];
+        $roster = [];
+        foreach ($dayNames as $dayCode => $dayName) {
+            $roster[$dayCode] = [
+                'day_name' => $dayName,
+                'day_code' => $dayCode,
+                'rows' => [],
+            ];
+        }
+
+        foreach ($entries as $entry) {
+            if (! isset($roster[$entry->day])) {
+                continue;
+            }
+
+            $isBreak = (bool) $entry->is_break;
+            $isSpecial = (bool) $entry->is_special;
+            $rowKey = implode('|', [
+                $entry->lesson,
+                $entry->start_time,
+                $entry->end_time,
+                (int) $isBreak,
+                (int) $isSpecial,
+                $entry->activity ?? '',
+            ]);
+
+            if (! isset($roster[$entry->day]['rows'][$rowKey])) {
+                $row = [
+                    'les' => $entry->lesson,
+                    'time' => $entry->time_label,
+                    'is_special' => $isSpecial,
+                    'slots' => [],
+                ];
+
+                if ($isBreak) {
+                    $row['is_break'] = true;
+                    $row['break_title'] = $entry->activity;
+                } elseif ($isSpecial) {
+                    $row['special_title'] = $entry->activity;
+                }
+
+                $roster[$entry->day]['rows'][$rowKey] = $row;
+            }
+
+            if (! $isBreak && ! $isSpecial && $entry->class_name !== null) {
+                $roster[$entry->day]['rows'][$rowKey]['slots'][$entry->class_name] = [
+                    'subject' => $entry->subject_code,
+                    'teacher' => $entry->teacher_code,
+                ];
+            }
+        }
+
+        foreach ($roster as &$day) {
+            $day['rows'] = array_values($day['rows']);
+        }
+        unset($day);
+
+        return $roster;
+    }
+
+    public static function getDefaultRosterData(): array
     {
         return [
             'senin' => [
@@ -1133,6 +1215,67 @@ class RosterService
                 ],
             ],
         ];
+    }
+
+    public static function flattenRosterData(array $rosterData): array
+    {
+        $entries = [];
+
+        foreach ($rosterData as $dayCode => $day) {
+            foreach ($day['rows'] as $row) {
+                if (! preg_match('/^(\d{2})\.(\d{2})\s*-\s*(\d{2})\.(\d{2})$/', $row['time'], $time)) {
+                    throw new \UnexpectedValueException("Format waktu roster tidak valid: {$row['time']}");
+                }
+
+                $startTime = "{$time[1]}:{$time[2]}:00";
+                $endTime = "{$time[3]}:{$time[4]}:00";
+                $isBreak = ! empty($row['is_break']);
+                $isSpecial = ! empty($row['is_special']);
+                $activity = $row['activity'] ?? $row['special_title'] ?? $row['break_title'] ?? null;
+
+                if ($isBreak || $isSpecial) {
+                    $entries[] = [
+                        'academic_year' => self::ACADEMIC_YEAR,
+                        'day' => $dayCode,
+                        'lesson' => (string) $row['les'],
+                        'start_time' => $startTime,
+                        'end_time' => $endTime,
+                        'time_label' => $row['time'],
+                        'is_break' => $isBreak,
+                        'is_special' => $isSpecial,
+                        'activity' => $activity,
+                        'class_name' => null,
+                        'subject_code' => null,
+                        'teacher_code' => null,
+                    ];
+
+                    continue;
+                }
+
+                foreach ($row['slots'] as $className => $slot) {
+                    if (! is_array($slot)) {
+                        continue;
+                    }
+
+                    $entries[] = [
+                        'academic_year' => self::ACADEMIC_YEAR,
+                        'day' => $dayCode,
+                        'lesson' => (string) $row['les'],
+                        'start_time' => $startTime,
+                        'end_time' => $endTime,
+                        'time_label' => $row['time'],
+                        'is_break' => false,
+                        'is_special' => false,
+                        'activity' => null,
+                        'class_name' => $className,
+                        'subject_code' => $slot['subject'],
+                        'teacher_code' => $slot['teacher'],
+                    ];
+                }
+            }
+        }
+
+        return $entries;
     }
 
     /**
