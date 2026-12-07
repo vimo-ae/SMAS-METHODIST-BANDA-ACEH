@@ -505,26 +505,26 @@
                                 'kimia' => 'kimia.jpg', 'kim' => 'kimia.jpg',
                                 'fisika' => 'fisika.jpg', 'fis' => 'fisika.jpg',
                                 'indonesia' => 'indonesia.jpg', 'bin' => 'indonesia.jpg', 'bahasa indonesia' => 'indonesia.jpg',
-                                'inggris' => 'inggris.svg', 'big' => 'inggris.svg', 'bahasa inggris' => 'inggris.svg',
+                                'inggris' => 'inggris.png', 'big' => 'inggris.png', 'bahasa inggris' => 'inggris.png',
                                 'informatika' => 'informatika.jpg', 'tik' => 'informatika.jpg', 'inf' => 'informatika.jpg', 'komputer' => 'informatika.jpg',
-                                'sejarah' => 'sejarah.svg', 'sej' => 'sejarah.svg',
-                                'geografi' => 'geografi.svg', 'geo' => 'geografi.svg',
-                                'ekonomi' => 'ekonomi.svg', 'eko' => 'ekonomi.svg',
-                                'sosiologi' => 'sosiologi.svg', 'sos' => 'sosiologi.svg',
-                                'agama' => 'agama.svg', 'agm' => 'agama.svg', 'pendidikan agama' => 'agama.svg',
-                                'pjok' => 'pjok.svg', 'penjas' => 'pjok.svg',
-                                'seni' => 'seni-budaya.svg', 'sbd' => 'seni-budaya.svg', 'seni budaya' => 'seni-budaya.svg',
-                                'pkn' => 'ppkn.svg', 'ppkn' => 'ppkn.svg',
+                                'sejarah' => 'sejarah.png', 'sej' => 'sejarah.png',
+                                'geografi' => 'geografi.png', 'geo' => 'geografi.png',
+                                'ekonomi' => 'ekonomi.png', 'eko' => 'ekonomi.png',
+                                'sosiologi' => 'sosiologi.png', 'sos' => 'sosiologi.png',
+                                'agama' => 'agama.png', 'agm' => 'agama.png', 'pendidikan agama' => 'agama.png',
+                                'pjok' => 'pjok.png', 'penjas' => 'pjok.png',
+                                'seni' => 'seni-budaya.png', 'sbd' => 'seni-budaya.png', 'seni budaya' => 'seni-budaya.png',
+                                'pkn' => 'ppkn.png', 'ppkn' => 'ppkn.png',
                             ];
 
                             foreach ($map as $key => $file) {
                                 if (str_contains($name, $key) || str_contains($c, $key)) {
-                                    $jpg = preg_replace('/\.(svg|png)$/i', '.jpg', $file);
-                                    $svg = preg_replace('/\.(jpg|png)$/i', '.svg', $file);
-                                    if (file_exists(public_path('images/subjects/' . $jpg))) {
-                                        return asset('images/subjects/' . $jpg);
-                                    } elseif (file_exists(public_path('images/subjects/' . $svg))) {
-                                        return asset('images/subjects/' . $svg);
+                                    $assetName = pathinfo($file, PATHINFO_FILENAME);
+                                    foreach (['jpg', 'png'] as $extension) {
+                                        $imageFile = $assetName . '.' . $extension;
+                                        if (file_exists(public_path('images/subjects/' . $imageFile))) {
+                                            return asset('images/subjects/' . $imageFile);
+                                        }
                                     }
                                 }
                             }

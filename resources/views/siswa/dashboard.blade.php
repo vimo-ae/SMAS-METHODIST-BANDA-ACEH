@@ -32,16 +32,16 @@
                 'biologi' => ['symbol' => 'BIO', 'category' => 'BIOLOGI', 'image' => 'biologi.jpg', 'gradient' => 'linear-gradient(135deg, #06282d 0%, #0d5f66 100%)'],
                 'kimia' => ['symbol' => 'KIM', 'category' => 'KIMIA', 'image' => 'kimia.jpg', 'gradient' => 'linear-gradient(135deg, #10263f 0%, #1a568a 100%)'],
                 'indonesia' => ['symbol' => 'IDN', 'category' => 'BAHASA INDONESIA', 'image' => 'indonesia.jpg', 'gradient' => 'linear-gradient(135deg, #301712 0%, #7d3725 100%)'],
-                'inggris' => ['symbol' => 'ENG', 'category' => 'BAHASA INGGRIS', 'image' => 'inggris.svg', 'gradient' => 'linear-gradient(135deg, #18223c 0%, #29457a 100%)'],
+                'inggris' => ['symbol' => 'ENG', 'category' => 'BAHASA INGGRIS', 'image' => 'inggris.png', 'gradient' => 'linear-gradient(135deg, #18223c 0%, #29457a 100%)'],
                 'informatika' => ['symbol' => 'TIK', 'category' => 'INFORMATIKA', 'image' => 'informatika.jpg', 'gradient' => 'linear-gradient(135deg, #092338 0%, #104a75 100%)'],
-                'sejarah' => ['symbol' => 'SEJ', 'category' => 'SEJARAH', 'image' => 'sejarah.svg', 'gradient' => 'linear-gradient(135deg, #2b1f13 0%, #694a28 100%)'],
-                'geografi' => ['symbol' => 'GEO', 'category' => 'GEOGRAFI', 'image' => 'geografi.svg', 'gradient' => 'linear-gradient(135deg, #0f281e 0%, #1f6146 100%)'],
-                'ekonomi' => ['symbol' => 'EKO', 'category' => 'EKONOMI', 'image' => 'ekonomi.svg', 'gradient' => 'linear-gradient(135deg, #132438 0%, #1f5080 100%)'],
-                'sosiologi' => ['symbol' => 'SOS', 'category' => 'SOSIOLOGI', 'image' => 'sosiologi.svg', 'gradient' => 'linear-gradient(135deg, #281a33 0%, #5a3575 100%)'],
-                'agama' => ['symbol' => 'AGM', 'category' => 'PENDIDIKAN AGAMA', 'image' => 'agama.svg', 'gradient' => 'linear-gradient(135deg, #1f2716 0%, #4a5c2d 100%)'],
-                'pjok' => ['symbol' => 'PJK', 'category' => 'PJOK', 'image' => 'pjok.svg', 'gradient' => 'linear-gradient(135deg, #162a33 0%, #255d73 100%)'],
-                'seni' => ['symbol' => 'SBD', 'category' => 'SENI BUDAYA', 'image' => 'seni-budaya.svg', 'gradient' => 'linear-gradient(135deg, #2d182b 0%, #6e2e68 100%)'],
-                'pkn' => ['symbol' => 'PKN', 'category' => 'PPKN', 'image' => 'ppkn.svg', 'gradient' => 'linear-gradient(135deg, #30141b 0%, #732a3d 100%)'],
+                'sejarah' => ['symbol' => 'SEJ', 'category' => 'SEJARAH', 'image' => 'sejarah.png', 'gradient' => 'linear-gradient(135deg, #2b1f13 0%, #694a28 100%)'],
+                'geografi' => ['symbol' => 'GEO', 'category' => 'GEOGRAFI', 'image' => 'geografi.png', 'gradient' => 'linear-gradient(135deg, #0f281e 0%, #1f6146 100%)'],
+                'ekonomi' => ['symbol' => 'EKO', 'category' => 'EKONOMI', 'image' => 'ekonomi.png', 'gradient' => 'linear-gradient(135deg, #132438 0%, #1f5080 100%)'],
+                'sosiologi' => ['symbol' => 'SOS', 'category' => 'SOSIOLOGI', 'image' => 'sosiologi.png', 'gradient' => 'linear-gradient(135deg, #281a33 0%, #5a3575 100%)'],
+                'agama' => ['symbol' => 'AGM', 'category' => 'PENDIDIKAN AGAMA', 'image' => 'agama.png', 'gradient' => 'linear-gradient(135deg, #1f2716 0%, #4a5c2d 100%)'],
+                'pjok' => ['symbol' => 'PJK', 'category' => 'PJOK', 'image' => 'pjok.png', 'gradient' => 'linear-gradient(135deg, #162a33 0%, #255d73 100%)'],
+                'seni' => ['symbol' => 'SBD', 'category' => 'SENI BUDAYA', 'image' => 'seni-budaya.png', 'gradient' => 'linear-gradient(135deg, #2d182b 0%, #6e2e68 100%)'],
+                'pkn' => ['symbol' => 'PKN', 'category' => 'PPKN', 'image' => 'ppkn.png', 'gradient' => 'linear-gradient(135deg, #30141b 0%, #732a3d 100%)'],
             ];
 
             $aliases = [
@@ -78,12 +78,13 @@
 
             $imgUrl = null;
             if (!empty($t['image'])) {
-                $jpgName = preg_replace('/\.(svg|png)$/i', '.jpg', $t['image']);
-                $svgName = preg_replace('/\.(jpg|png)$/i', '.svg', $t['image']);
-                if (file_exists(public_path('images/subjects/' . $jpgName))) {
-                    $imgUrl = asset('images/subjects/' . $jpgName);
-                } elseif (file_exists(public_path('images/subjects/' . $svgName))) {
-                    $imgUrl = asset('images/subjects/' . $svgName);
+                $assetName = pathinfo($t['image'], PATHINFO_FILENAME);
+                foreach (['jpg', 'png'] as $extension) {
+                    $imageFile = $assetName . '.' . $extension;
+                    if (file_exists(public_path('images/subjects/' . $imageFile))) {
+                        $imgUrl = asset('images/subjects/' . $imageFile);
+                        break;
+                    }
                 }
             }
 
@@ -985,22 +986,24 @@
                                     @endphp
                                     <article class="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:border-[#BBD7E9] hover:shadow-lg">
                                         {{-- Mini Header Cover --}}
-                                        <div class="relative min-h-[90px] p-4 text-white overflow-hidden flex flex-col justify-between" style="{{ empty($subTheme['imageUrl']) ? 'background: ' . $subTheme['gradient'] : 'background-color: #123B60;' }}">
+                                        <div class="relative min-h-[130px] p-3 text-white overflow-hidden flex flex-col justify-center" style="{{ empty($subTheme['imageUrl']) ? 'background: ' . $subTheme['gradient'] : 'background-color: #123B60;' }}">
                                             @if(!empty($subTheme['imageUrl']))
                                                 <img src="{{ $subTheme['imageUrl'] }}" alt="{{ $subName }}" class="absolute inset-0 h-full w-full object-cover transition transform group-hover:scale-105 duration-300">
-                                                <div class="absolute inset-0 bg-gradient-to-r from-[#091a30]/45 to-[#123B60]/25 pointer-events-none"></div>
+                                                <div class="absolute inset-0 bg-gradient-to-r from-[#091a30]/15 via-transparent to-[#123B60]/20 pointer-events-none"></div>
                                             @endif
-                                            <div class="relative z-10 flex items-center justify-between gap-2">
-                                                <span class="rounded bg-white/20 backdrop-blur-md px-2 py-0.5 text-[10px] font-extrabold text-white border border-white/20">
-                                                    {{ $subTheme['symbol'] }}
-                                                </span>
-                                                <span class="text-[10px] font-bold text-cyan-200">
-                                                    {{ $clsName }}
-                                                </span>
+                                            <div class="relative z-10 rounded-2xl border border-white/30 bg-[#0A1B2F]/30 p-3 shadow-lg backdrop-blur-sm">
+                                                <div class="flex items-center justify-between gap-2">
+                                                    <span class="rounded-md border border-white/30 bg-white/10 px-2 py-1 text-[10px] font-extrabold tracking-wider text-white">
+                                                        {{ $subTheme['symbol'] }}
+                                                    </span>
+                                                    <span class="truncate text-[10px] font-bold text-white/90">
+                                                        {{ $clsName }}
+                                                    </span>
+                                                </div>
+                                                <h4 class="mt-2 truncate font-serif text-base font-bold text-white">
+                                                    {{ $subName }}
+                                                </h4>
                                             </div>
-                                            <h4 class="relative z-10 mt-2 font-serif text-base font-bold text-white truncate">
-                                                {{ $subName }}
-                                            </h4>
                                         </div>
 
                                         {{-- Body --}}

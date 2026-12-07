@@ -88,7 +88,7 @@ final class SubjectImage
                 continue;
             }
 
-            foreach ([$asset . '.jpg', $asset . '.svg'] as $file) {
+            foreach ([$asset . '.jpg', $asset . '.png'] as $file) {
                 if (is_file(public_path('images/subjects/' . $file))) {
                     return asset('images/subjects/' . $file);
                 }

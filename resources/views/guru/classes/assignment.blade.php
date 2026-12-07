@@ -71,26 +71,25 @@
                     'fisika' => 'fisika.jpg', 'fis' => 'fisika.jpg',
                     'indonesia' => 'indonesia.jpg', 'bin' => 'indonesia.jpg', 'bahasa indonesia' => 'indonesia.jpg',
                     'informatika' => 'informatika.jpg', 'tik' => 'informatika.jpg', 'inf' => 'informatika.jpg',
-                    'inggris' => 'inggris.svg', 'big' => 'inggris.svg',
-                    'sejarah' => 'sejarah.svg', 'sej' => 'sejarah.svg',
-                    'geografi' => 'geografi.svg', 'geo' => 'geografi.svg',
-                    'ekonomi' => 'ekonomi.svg', 'eko' => 'ekonomi.svg',
-                    'sosiologi' => 'sosiologi.svg', 'sos' => 'sosiologi.svg',
-                    'agama' => 'agama.svg', 'agm' => 'agama.svg',
-                    'pjok' => 'pjok.svg', 'penjas' => 'pjok.svg',
-                    'seni' => 'seni-budaya.svg', 'sbd' => 'seni-budaya.svg',
-                    'ppkn' => 'ppkn.svg', 'pkn' => 'ppkn.svg',
+                    'inggris' => 'inggris.png', 'big' => 'inggris.png',
+                    'sejarah' => 'sejarah.png', 'sej' => 'sejarah.png',
+                    'geografi' => 'geografi.png', 'geo' => 'geografi.png',
+                    'ekonomi' => 'ekonomi.png', 'eko' => 'ekonomi.png',
+                    'sosiologi' => 'sosiologi.png', 'sos' => 'sosiologi.png',
+                    'agama' => 'agama.png', 'agm' => 'agama.png',
+                    'pjok' => 'pjok.png', 'penjas' => 'pjok.png',
+                    'seni' => 'seni-budaya.png', 'sbd' => 'seni-budaya.png',
+                    'ppkn' => 'ppkn.png', 'pkn' => 'ppkn.png',
                 ];
                 foreach ($subjectCoverMap as $k => $f) {
                     if (str_contains($subjectLower, $k)) {
-                        $jpg = preg_replace('/\.(svg|png)$/i', '.jpg', $f);
-                        $svg = preg_replace('/\.(jpg|png)$/i', '.svg', $f);
-                        if (file_exists(public_path('images/subjects/' . $jpg))) {
-                            $subjectCoverImage = asset('images/subjects/' . $jpg);
-                            break;
-                        } elseif (file_exists(public_path('images/subjects/' . $svg))) {
-                            $subjectCoverImage = asset('images/subjects/' . $svg);
-                            break;
+                        $assetName = pathinfo($f, PATHINFO_FILENAME);
+                        foreach (['jpg', 'png'] as $extension) {
+                            $imageFile = $assetName . '.' . $extension;
+                            if (file_exists(public_path('images/subjects/' . $imageFile))) {
+                                $subjectCoverImage = asset('images/subjects/' . $imageFile);
+                                break 2;
+                            }
                         }
                     }
                 }
