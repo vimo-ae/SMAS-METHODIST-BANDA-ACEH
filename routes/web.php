@@ -308,6 +308,9 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/admin/dashboard', [AdminDashboard::class, 'index'])
         ->name('admin.dashboard');
 
+    Route::get('/admin/roster', [GuruRoster::class, 'index'])
+        ->name('admin.roster');
+
 
     // -----------------------------
     // MONITORING
@@ -443,6 +446,9 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
             ->name('classes.index');
         Route::post('/classes/promote', [\App\Http\Controllers\Admin\SchoolClassController::class, 'promote'])
             ->name('classes.promote');
+        Route::delete('/classes/{classId}', [\App\Http\Controllers\Admin\SchoolClassController::class, 'destroy'])
+            ->whereNumber('classId')
+            ->name('classes.destroy');
     });
 
 

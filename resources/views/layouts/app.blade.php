@@ -16,6 +16,7 @@
         ],
         'admin' => [
             ['label' => 'Dashboard', 'route' => 'admin.dashboard', 'active' => 'admin.dashboard', 'icon' => 'dashboard'],
+            ['label' => 'Roster Guru', 'route' => 'admin.roster', 'active' => 'admin.roster', 'icon' => 'roster'],
         ],
         default => [],
     };

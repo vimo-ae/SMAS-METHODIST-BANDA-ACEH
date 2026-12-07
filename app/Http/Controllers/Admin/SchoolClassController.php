@@ -13,7 +13,7 @@ class SchoolClassController extends Controller
     public function index(Request $request)
     {
         $query = SchoolClass::with('homeroomTeacher.user')
-            ->withCount('students');
+            ->withCount(['students', 'classSubjectTeachers']);
 
         if ($request->filled('search')) {
             $term = $request->search;
@@ -165,12 +165,75 @@ class SchoolClassController extends Controller
             ->with('success', 'Kelas berhasil diperbarui.');
     }
 
-    public function destroy(SchoolClass $class)
+    public function destroy(string $classId)
     {
-        $class->delete();
+        $connection = DB::connection('mysql_admin');
+
+        $result = $connection->transaction(function () use ($connection, $classId) {
+            $class = $connection->table('classes')
+                ->where('class_id', $classId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $class) {
+                return ['status' => 'missing'];
+            }
+
+            $studentCount = $connection->table('students')
+                ->where('class_id', $classId)
+                ->count();
+            $classSubjectCount = $connection->table('class_subject_teacher')
+                ->where('class_id', $classId)
+                ->count();
+
+            if ($studentCount > 0 || $classSubjectCount > 0) {
+                return [
+                    'status' => 'in_use',
+                    'class_name' => $class->name,
+                    'student_count' => $studentCount,
+                    'class_subject_count' => $classSubjectCount,
+                ];
+            }
+
+            $connection->table('classes')
+                ->where('class_id', $classId)
+                ->delete();
+
+            return [
+                'status' => 'deleted',
+                'class_name' => $class->name,
+            ];
+        });
+
+        if ($result['status'] === 'missing') {
+            return redirect()
+                ->route('admin.classes.index')
+                ->with('error', 'Data kelas tidak ditemukan atau sudah dihapus.');
+        }
+
+        if ($result['status'] === 'in_use') {
+            $relations = [];
+
+            if ($result['student_count'] > 0) {
+                $relations[] = $result['student_count'] . ' siswa';
+            }
+
+            if ($result['class_subject_count'] > 0) {
+                $relations[] = $result['class_subject_count'] . ' kelas mata pelajaran';
+            }
+
+            return redirect()
+                ->route('admin.classes.index')
+                ->with(
+                    'error',
+                    "Kelas {$result['class_name']} tidak bisa dihapus karena masih terhubung dengan "
+                    . implode(' dan ', $relations)
+                    . '. Pindahkan atau hapus data terkait terlebih dahulu.'
+                );
+        }
 
         return redirect()
             ->route('admin.classes.index')
-            ->with('success', 'Kelas berhasil dihapus.');
+            ->with('success', "Kelas {$result['class_name']} berhasil dihapus.");
     }
 }

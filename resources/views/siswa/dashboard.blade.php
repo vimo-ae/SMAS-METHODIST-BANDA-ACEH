@@ -988,7 +988,7 @@
                                         <div class="relative min-h-[90px] p-4 text-white overflow-hidden flex flex-col justify-between" style="{{ empty($subTheme['imageUrl']) ? 'background: ' . $subTheme['gradient'] : 'background-color: #123B60;' }}">
                                             @if(!empty($subTheme['imageUrl']))
                                                 <img src="{{ $subTheme['imageUrl'] }}" alt="{{ $subName }}" class="absolute inset-0 h-full w-full object-cover transition transform group-hover:scale-105 duration-300">
-                                                <div class="absolute inset-0 bg-gradient-to-r from-[#091a30]/90 to-[#123B60]/70 pointer-events-none"></div>
+                                                <div class="absolute inset-0 bg-gradient-to-r from-[#091a30]/45 to-[#123B60]/25 pointer-events-none"></div>
                                             @endif
                                             <div class="relative z-10 flex items-center justify-between gap-2">
                                                 <span class="rounded bg-white/20 backdrop-blur-md px-2 py-0.5 text-[10px] font-extrabold text-white border border-white/20">
