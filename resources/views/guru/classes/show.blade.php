@@ -306,6 +306,11 @@
                             }
                         }
                     }
+                    $subjectCoverImage = \App\Support\SubjectImage::urlFor(
+                        $subjectName,
+                        $class->subject_code ?? null
+                    ) ?? $subjectCoverImage;
+
                     if (!$subjectCoverImage && file_exists(public_path('images/hero-school.jpg'))) {
                         $subjectCoverImage = asset('images/hero-school.jpg');
                     }

@@ -817,7 +817,12 @@ class ExamController extends Controller
 
     private function renderPrintResults(Exam $exam, Collection $sessions, bool $isIndividual)
     {
-        $exam->load('classSubjectTeacher.subject', 'classSubjectTeacher.schoolClass', 'questions');
+        $exam->load(
+            'classSubjectTeacher.subject',
+            'classSubjectTeacher.schoolClass',
+            'classSubjectTeacher.teacher.user',
+            'questions'
+        );
 
         $examResults = DB::connection('mysql_guru')
             ->table('v_exam_results')

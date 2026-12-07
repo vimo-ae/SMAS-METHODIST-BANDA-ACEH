@@ -864,6 +864,11 @@
                                     }
                                 }
 
+                                $theme['image'] = \App\Support\SubjectImage::urlFor(
+                                    $subjectName,
+                                    $exam->classSubjectTeacher?->subject_code
+                                ) ?? ($theme['image'] ?? null);
+
                                 $typeLabels = [
                                     'kuis' => ['label' => 'Kuis', 'bg' => 'bg-sky-500', 'light' => 'bg-sky-50 text-sky-700 border-sky-200'],
                                     'uts' => ['label' => 'UTS', 'bg' => 'bg-indigo-500', 'light' => 'bg-indigo-50 text-indigo-700 border-indigo-200'],
@@ -995,6 +1000,7 @@
 
                                             {{-- TOMBOL HASIL SISWA --}}
                                             <a href="{{ route('guru.exams.results', $exam) }}"
+                                               target="_self"
                                                class="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 active:scale-95"
                                                title="Periksa hasil jawaban siswa">
                                                 <svg class="h-3.5 w-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">

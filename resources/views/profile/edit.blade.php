@@ -491,6 +491,11 @@
                 @if($classesList->isNotEmpty())
                     @php
                         $getSubjectCover = function($title, $code = null) {
+                            $mappedImage = \App\Support\SubjectImage::urlFor($title, $code);
+                            if ($mappedImage !== null) {
+                                return $mappedImage;
+                            }
+
                             $name = strtolower($title ?? '');
                             $c = strtolower($code ?? '');
 

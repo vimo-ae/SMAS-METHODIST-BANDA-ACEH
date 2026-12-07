@@ -105,12 +105,12 @@
                         <span class="text-xs font-bold text-[#123B60] bg-[#E8F1F8] px-3 py-1.5 rounded-xl">
                             Total Peserta: {{ $sessions->count() }} Siswa
                         </span>
-                        <a href="{{ route('guru.exams.results.print', $exam) }}"
-                           target="_blank"
-                           rel="noopener"
-                           class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50">
+                        <button type="button"
+                                id="print-class-results"
+                                data-print-url="{{ route('guru.exams.results.print', $exam) }}"
+                                class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60">
                             Cetak Rekap Kelas
-                        </a>
+                        </button>
                         <form action="{{ route('guru.exams.recalculate', $exam) }}" method="POST" onsubmit="return confirm('Hitung ulang nilai seluruh sesi ujian yang sudah selesai berdasarkan bobot dan kunci saat ini?');">
                             @csrf
                             <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-[#123B60] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#0B2B48]">
@@ -262,8 +262,7 @@
                                                 Cek Detail Jawaban
                                             </a>
                                             <a href="{{ route('guru.exams.results.print-student', [$exam, $session]) }}"
-                                               target="_blank"
-                                               rel="noopener"
+                                               target="_self"
                                                class="inline-flex min-h-10 w-full items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-center text-[11px] font-bold leading-tight text-slate-700 transition-colors hover:bg-slate-50">
                                                 Cetak Nilai Siswa
                                             </a>
@@ -402,8 +401,7 @@
                                     Cek Detail Jawaban
                                 </a>
                                 <a href="{{ route('guru.exams.results.print-student', [$exam, $session]) }}"
-                                   target="_blank"
-                                   rel="noopener"
+                                   target="_self"
                                    class="inline-flex min-h-10 w-full items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-center text-xs font-bold leading-tight text-slate-700 transition hover:bg-slate-50">
                                     Cetak Nilai Siswa
                                 </a>
@@ -441,4 +439,74 @@
 
         </div>
     </div>
+
+    <iframe id="class-results-print-frame"
+            title="Pratinjau cetak rekap kelas"
+            aria-hidden="true"
+            tabindex="-1"
+            style="position: fixed; left: -10000px; top: 0; width: 1200px; height: 800px; border: 0;"></iframe>
+
+    <script>
+        (() => {
+            const button = document.getElementById('print-class-results');
+            const frame = document.getElementById('class-results-print-frame');
+            const buttonLabel = button.textContent.trim();
+
+            const printReport = () => {
+                const printWindow = frame.contentWindow;
+                const printDocument = frame.contentDocument;
+
+                if (!printWindow || !printDocument || !printDocument.getElementById('print-report')) {
+                    alert('Rekap kelas tidak dapat dimuat. Silakan muat ulang halaman dan coba lagi.');
+                    return;
+                }
+
+                try {
+                    printWindow.focus();
+                    printWindow.print();
+                } catch (error) {
+                    console.error('Gagal membuka dialog cetak rekap kelas.', error);
+                    alert('Dialog cetak tidak dapat dibuka. Silakan coba lagi.');
+                }
+            };
+
+            const handleFrameLoad = () => {
+                if (frame.contentWindow && frame.contentWindow.location.href === 'about:blank') {
+                    frame.addEventListener('load', handleFrameLoad, { once: true });
+                    return;
+                }
+
+                button.disabled = false;
+                button.textContent = buttonLabel;
+
+                if (!frame.contentDocument || !frame.contentDocument.getElementById('print-report')) {
+                    alert('Rekap kelas tidak dapat dimuat. Silakan muat ulang halaman dan coba lagi.');
+                    return;
+                }
+
+                frame.dataset.ready = 'true';
+                printReport();
+            };
+
+            button.addEventListener('click', () => {
+                if (frame.dataset.ready === 'true') {
+                    printReport();
+                    return;
+                }
+
+                button.disabled = true;
+                button.textContent = 'Menyiapkan rekap...';
+
+                frame.addEventListener('load', handleFrameLoad, { once: true });
+
+                frame.addEventListener('error', () => {
+                    button.disabled = false;
+                    button.textContent = buttonLabel;
+                    alert('Gagal memuat rekap kelas. Silakan coba lagi.');
+                }, { once: true });
+
+                frame.src = button.dataset.printUrl;
+            });
+        })();
+    </script>
 </x-app-layout>
