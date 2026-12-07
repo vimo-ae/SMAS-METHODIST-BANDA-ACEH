@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\SubjectController;
 use App\Http\Controllers\Admin\ClassEnrollmentController;
 use App\Http\Controllers\Admin\StudentController;
 use App\Http\Controllers\Admin\CstController;
+use App\Http\Controllers\Admin\RosterController as AdminRoster;
 use App\Http\Controllers\Admin\TeacherController;
 use App\Http\Controllers\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Admin\AnnouncementController as AdminAnnouncement;
@@ -308,8 +309,12 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/admin/dashboard', [AdminDashboard::class, 'index'])
         ->name('admin.dashboard');
 
-    Route::get('/admin/roster', [GuruRoster::class, 'index'])
+    Route::get('/admin/roster', [AdminRoster::class, 'index'])
         ->name('admin.roster');
+    Route::post('/admin/roster', [AdminRoster::class, 'store'])
+        ->name('admin.roster.store');
+    Route::delete('/admin/roster', [AdminRoster::class, 'destroy'])
+        ->name('admin.roster.destroy');
 
 
     // -----------------------------

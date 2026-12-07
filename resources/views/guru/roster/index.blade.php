@@ -1,9 +1,4 @@
 <x-app-layout>
-    @php
-        $dashboardRoute = $isAdmin ? 'admin.dashboard' : 'guru.dashboard';
-        $eClassRoute = $isAdmin ? 'admin.classes.index' : 'guru.classes.index';
-    @endphp
-
     <x-slot name="header">
         <div class="flex flex-col gap-1.5 py-0.5">
             <div>
@@ -45,7 +40,7 @@
         {{-- BREADCRUMB dan TOMBOL AKSI (DI BAWAH HEADER) --}}
         <div class="flex flex-wrap items-center justify-between gap-3 mb-2 print:hidden">
             <div class="flex items-center gap-2 text-xs font-medium text-slate-400">
-                <a href="{{ route($dashboardRoute) }}" class="transition hover:text-blue-600">
+                <a href="{{ route('guru.dashboard') }}" class="transition hover:text-blue-600">
                     Dashboard
                 </a>
                 <span>/</span>
@@ -53,7 +48,7 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
-                <a href="{{ route($dashboardRoute) }}"
+                <a href="{{ route('guru.dashboard') }}"
                    class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700">
                     <span>←</span>
                     <span>Kembali ke Dashboard</span>
@@ -119,7 +114,6 @@
                         <span>Pembagian Tugas Guru</span>
                     </button>
 
-                    @unless($isAdmin)
                     <button
                         type="button"
                         @click="viewMode = 'my_schedule'"
@@ -129,7 +123,6 @@
                         <span class="flex h-2 w-2 rounded-full bg-emerald-400"></span>
                         <span>Jadwal Saya</span>
                     </button>
-                    @endunless
                 </div>
             </div>
 
@@ -551,7 +544,7 @@
                     </div>
 
                     <a
-                        href="{{ route($eClassRoute) }}"
+                        href="{{ route('guru.classes.index') }}"
                         class="inline-flex items-center gap-2 rounded-xl bg-[#123B60] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#267BB5]"
                     >
                         <span>Buka E-Class (Ruang Belajar)</span>
