@@ -11,6 +11,7 @@ class RosterController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
+        $isAdmin = $user?->isAdmin() ?? false;
         $rosterData = RosterService::getRosterData();
         $classes = RosterService::CLASSES;
         $teachers = RosterService::TEACHERS;
@@ -73,6 +74,10 @@ class RosterController extends Controller
             $currentTeacherCodes = ['AK'];
         }
 
+        if ($isAdmin) {
+            $currentTeacherCodes = [];
+        }
+
         $teacherDuties = RosterService::TEACHER_DUTIES;
 
         // Filter aktif
@@ -123,7 +128,8 @@ class RosterController extends Controller
             'activeDay',
             'activeClass',
             'highlightTeacher',
-            'metadata'
+            'metadata',
+            'isAdmin'
         ));
     }
 }

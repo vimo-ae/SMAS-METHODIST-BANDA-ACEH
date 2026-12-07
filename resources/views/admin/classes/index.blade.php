@@ -103,7 +103,7 @@
                             <th>Tahun Ajaran</th>
                             <th>Wali Kelas (Homeroom Teacher)</th>
                             <th class="text-center">Jumlah Siswa</th>
-                            <th class="text-end pe-4">Rincian Siswa</th>
+                            <th class="text-end pe-4">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -121,6 +121,9 @@
                                 $studentTotal = $class->total_students
                                     ?? $class->students_count
                                     ?? $classStudents->count();
+                                $classSubjectTotal = (int) ($class->class_subject_teachers_count ?? 0);
+                                $classDisplayName = $class->class_name ?? $class->name;
+                                $canDeleteClass = (int) $studentTotal === 0 && $classSubjectTotal === 0;
                             @endphp
                             <tr>
                                 <td class="ps-4 text-muted-portal">
@@ -150,13 +153,33 @@
                                     </span>
                                 </td>
                                 <td class="text-end pe-4">
-                                    <button type="button" class="btn btn-sm btn-outline-primary"
-                                            data-bs-toggle="collapse"
-                                            data-bs-target="#siswa-kelas-{{ $class->class_id }}"
-                                            aria-expanded="false"
-                                            aria-controls="siswa-kelas-{{ $class->class_id }}">
-                                        <i class="bi bi-eye me-1"></i> Lihat Siswa
-                                    </button>
+                                    <div class="d-inline-flex gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-primary"
+                                                data-bs-toggle="collapse"
+                                                data-bs-target="#siswa-kelas-{{ $class->class_id }}"
+                                                aria-expanded="false"
+                                                aria-controls="siswa-kelas-{{ $class->class_id }}">
+                                            <i class="bi bi-eye me-1"></i> Lihat Siswa
+                                        </button>
+                                        @if($canDeleteClass)
+                                            <form action="{{ route('admin.classes.destroy', $class->class_id) }}"
+                                                  method="POST"
+                                                  onsubmit="return confirm({{ \Illuminate\Support\Js::from('Yakin ingin menghapus kelas ' . $classDisplayName . '?') }})">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                        aria-label="Hapus kelas {{ $classDisplayName }}">
+                                                    <i class="bi bi-trash"></i> Hapus
+                                                </button>
+                                            </form>
+                                        @else
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" disabled
+                                                    title="Kelas hanya dapat dihapus jika tidak memiliki siswa atau kelas mata pelajaran."
+                                                    aria-label="Hapus kelas {{ $classDisplayName }} (masih digunakan)">
+                                                <i class="bi bi-trash"></i> Hapus
+                                            </button>
+                                        @endif
+                                    </div>
                                 </td>
                             </tr>
 

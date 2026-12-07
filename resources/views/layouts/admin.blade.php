@@ -258,6 +258,9 @@
             <a href="{{ Route::has('admin.teachers.index') ? route('admin.teachers.index') : '#' }}" class="nav-link {{ request()->routeIs('admin.teachers.*') ? 'active' : '' }}">
                 <i class="bi bi-person"></i> Data Guru
             </a>
+            <a href="{{ Route::has('admin.roster') ? route('admin.roster') : '#' }}" class="nav-link {{ request()->routeIs('admin.roster') ? 'active' : '' }}">
+                <i class="bi bi-calendar-week"></i> Roster Guru
+            </a>
 
             <div class="menu-category">Informasi</div>
             <a href="{{ Route::has('admin.announcements.index') ? route('admin.announcements.index') : '#' }}" class="nav-link {{ request()->routeIs('admin.announcements*') ? 'active' : '' }}">
