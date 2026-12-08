@@ -269,6 +269,9 @@ class ExamController extends Controller
     public function storeQuestion(Request $request, Exam $exam, ExamWeightApplicator $weightApplicator)
     {
         $this->own($request, $exam);
+        if ($this->hasRunningSessions($exam)) {
+            return back()->with('error', 'Soal dan bobot tidak dapat diubah saat ujian sedang berlangsung.');
+        }
 
         $data = $this->parseQuestion($request);
 
@@ -328,6 +331,9 @@ class ExamController extends Controller
     public function copyQuestions(Request $request, Exam $exam, ExamWeightApplicator $weightApplicator)
     {
         $this->own($request, $exam);
+        if ($this->hasRunningSessions($exam)) {
+            return back()->with('error', 'Soal dan bobot tidak dapat diubah saat ujian sedang berlangsung.');
+        }
 
         $validated = $request->validate([
             'source_exam_id' => 'required|integer|exists:exams,exam_id',
@@ -401,6 +407,9 @@ class ExamController extends Controller
         ExamWeightApplicator $weightApplicator
     ) {
         $this->own($request, $exam);
+        if ($this->hasRunningSessions($exam)) {
+            return back()->with('error', 'Soal dan bobot tidak dapat diubah saat ujian sedang berlangsung.');
+        }
 
         abort_unless(
             $question->exam_id == $exam->exam_id,
@@ -469,6 +478,10 @@ class ExamController extends Controller
     public function applySubjectWeights(Request $request, Exam $exam, ExamWeightApplicator $weightApplicator)
     {
         $this->own($request, $exam);
+        if ($this->hasRunningSessions($exam)) {
+            return back()->with('error', 'Bobot tidak dapat digenerate saat ujian sedang berlangsung.');
+        }
+
         $result = $weightApplicator->apply((int) $exam->exam_id);
 
         return back()->with(
@@ -479,6 +492,76 @@ class ExamController extends Controller
         );
     }
 
+    public function updateScore(
+        Request $request,
+        Exam $exam,
+        ExamQuestion $question,
+        ExamGrader $grader
+    ) {
+        $this->own($request, $exam);
+
+        abort_unless((int) $question->exam_id === (int) $exam->exam_id, 404);
+        if ($this->hasRunningSessions($exam)) {
+            return back()->with('error', 'Bobot soal tidak dapat diubah saat ujian sedang berlangsung.');
+        }
+
+        $validated = $request->validate([
+            'score_weight' => ['required', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
+        ]);
+
+        $connection = DB::connection('mysql_guru');
+        $recalculated = $connection->transaction(function () use ($connection, $exam, $question, $validated, $grader): int {
+            $currentQuestion = $connection->table('exam_questions')
+                ->where('exam_question_id', $question->exam_question_id)
+                ->where('exam_id', $exam->exam_id)
+                ->lockForUpdate()
+                ->first(['question_type', 'score_weight']);
+
+            abort_if($currentQuestion === null, 404);
+
+            $oldWeight = (float) $currentQuestion->score_weight;
+            $newWeight = (float) $validated['score_weight'];
+
+            if ($currentQuestion->question_type === 'esai' && abs($oldWeight - $newWeight) >= 0.005) {
+                $answers = $connection->table('exam_answers')
+                    ->where('exam_id', $exam->exam_id)
+                    ->where('question_id', $question->exam_question_id)
+                    ->whereNotNull('graded_at')
+                    ->whereNotNull('score')
+                    ->get(['students_id', 'score']);
+
+                foreach ($answers as $answer) {
+                    $connection->table('exam_answers')
+                        ->where('exam_id', $exam->exam_id)
+                        ->where('question_id', $question->exam_question_id)
+                        ->where('students_id', $answer->students_id)
+                        ->update([
+                            'score' => ExamWeightApplicator::rescaleEssayScore(
+                                (float) $answer->score,
+                                $oldWeight,
+                                $newWeight
+                            ),
+                            'updated_at' => now(),
+                        ]);
+                }
+            }
+
+            $connection->table('exam_questions')
+                ->where('exam_question_id', $question->exam_question_id)
+                ->update([
+                    'score_weight' => $newWeight,
+                    'updated_at' => now(),
+                ]);
+
+            return $this->recalculateExamSessions($exam, $grader, $connection);
+        });
+
+        return back()->with(
+            'success',
+            'Bobot soal berhasil diperbarui. Nilai ' . $recalculated . ' sesi selesai dihitung ulang.'
+        );
+    }
+
     public function destroyQuestion(
         Request $request,
         Exam $exam,
@@ -486,6 +569,9 @@ class ExamController extends Controller
         ExamWeightApplicator $weightApplicator
     ) {
         $this->own($request, $exam);
+        if ($this->hasRunningSessions($exam)) {
+            return back()->with('error', 'Soal dan bobot tidak dapat diubah saat ujian sedang berlangsung.');
+        }
 
         abort_unless(
             $question->exam_id == $exam->exam_id,
@@ -512,6 +598,14 @@ class ExamController extends Controller
         $weightApplicator->apply((int) $exam->exam_id);
 
         return back()->with('success', 'Soal berhasil dihapus dan bobot ujian disesuaikan otomatis.');
+    }
+
+    private function hasRunningSessions(Exam $exam): bool
+    {
+        return ExamSession::on('mysql_guru')
+            ->where('exam_id', $exam->exam_id)
+            ->where('status', 'berlangsung')
+            ->exists();
     }
 
     // =========================================================
