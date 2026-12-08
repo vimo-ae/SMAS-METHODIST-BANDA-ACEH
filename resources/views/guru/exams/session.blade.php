@@ -374,7 +374,10 @@
                                             <div class="space-y-2">
                                                 @forelse($leftOptions as $leftIndex => $leftText)
                                                     @php
-                                                        $hasStudentPair = array_key_exists($leftIndex, $structuredAnswer);
+                                                        $studentAnswer = $structuredAnswer[$leftIndex] ?? null;
+                                                        $hasStudentPair = array_key_exists($leftIndex, $structuredAnswer)
+                                                            && $studentAnswer !== null
+                                                            && (! is_string($studentAnswer) || trim($studentAnswer) !== '');
                                                         $studentRightIndex = $hasStudentPair && is_numeric($structuredAnswer[$leftIndex])
                                                             ? (int) $structuredAnswer[$leftIndex]
                                                             : null;

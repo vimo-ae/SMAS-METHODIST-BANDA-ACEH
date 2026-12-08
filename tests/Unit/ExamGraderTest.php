@@ -97,7 +97,7 @@ it('awards partial credit for complex choices while penalizing wrong selections 
         ->and($grader->gradeQuestion($question, [1, 3]))->toBe([0.0, false]);
 });
 
-it('subtracts matching-question points for wrong pairs without going below zero', function () {
+it('penalizes wrong matching pairs, ignores unanswered pairs, and never goes below zero', function () {
     $question = new ExamQuestion([
         'question_type' => 'menjodohkan',
         'options' => ['left' => ['A', 'B', 'C'], 'right' => ['X', 'Y', 'Z']],
@@ -113,6 +113,8 @@ it('subtracts matching-question points for wrong pairs without going below zero'
         ->and($grader->gradeQuestion($question, ['0' => 0, '1' => 1, '2' => 1]))
         ->toBe([0.0, false])
         ->and($grader->gradeQuestion($question, ['0' => 1]))
+        ->toBe([1.0, false])
+        ->and($grader->gradeQuestion($question, '{"0":1,"1":"","2":null}'))
         ->toBe([1.0, false]);
 });
 
