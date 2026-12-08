@@ -200,7 +200,7 @@
                     <div>
                         <label class="lms-label">
                             Lampiran Berkas Materi
-                            <span class="font-normal text-slate-400">(Opsional, Maksimal 20 MB)</span>
+                            <span class="font-normal text-slate-400">(Opsional, Maksimal 50 MB)</span>
                         </label>
 
                         <div class="rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/40 p-6 text-center transition hover:border-blue-400">
@@ -220,7 +220,7 @@
                             <input type="file"
                                    name="file"
                                    data-allowed="pdf,doc,docx,ppt,pptx,xls,xlsx,jpg,jpeg,png,mp4,zip,txt"
-                                   data-max-mb="20"
+                                   data-max-mb="50"
                                    accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.mp4,.zip,.txt"
                                    class="mt-4 block w-full text-xs text-slate-500 file:mr-4 file:rounded-xl file:border-0 file:bg-blue-600 file:px-4 file:py-2.5 file:text-xs file:font-bold file:text-white hover:file:bg-blue-700">
                         </div>

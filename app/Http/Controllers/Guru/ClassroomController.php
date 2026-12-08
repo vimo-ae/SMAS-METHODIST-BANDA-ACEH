@@ -8,6 +8,7 @@ use App\Models\AssignmentSubmission;
 use App\Models\ClassSubjectTeacher;
 use App\Models\Material;
 use App\Services\Access;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -37,7 +38,9 @@ class ClassroomController extends Controller
      * Format file yang diperbolehkan untuk materi.
      */
     private const MATERIAL_MIMES =
-        'pdf,doc,docx,ppt,pptx,xls,xlsx,jpg,jpeg,png,mp4,zip';
+        'pdf,doc,docx,ppt,pptx,xls,xlsx,jpg,jpeg,png,mp4,zip,txt';
+
+    private const MATERIAL_MAX_KB = 51200;
 
     /**
      * Membersihkan HTML dari editor WYSIWYG.
@@ -54,6 +57,25 @@ class ClassroomController extends Controller
         $html = clean($html);
 
         return trim($html) !== '' ? trim($html) : null;
+    }
+
+    private function storeMaterialFile(UploadedFile $file): string
+    {
+        $originalName = basename(str_replace('\\', '/', $file->getClientOriginalName()));
+        $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        $baseName = pathinfo($originalName, PATHINFO_FILENAME);
+        $baseName = preg_replace('/[^\pL\pN._ -]/u', '_', $baseName) ?? '';
+        $baseName = trim($baseName, " ._-");
+        $baseName = Str::limit($baseName ?: 'materi', 120, '');
+        $fileName = $baseName . ($extension !== '' ? ".{$extension}" : '');
+
+        $path = $file->storeAs('materials/' . Str::uuid(), $fileName, 'public');
+
+        if (! $path) {
+            throw new \RuntimeException('Berkas materi gagal disimpan.');
+        }
+
+        return $path;
     }
 
     /**
@@ -220,15 +242,23 @@ class ClassroomController extends Controller
         $v = $request->validate([
             'title' => 'required|string|max:150',
             'description' => 'nullable|string',
-            'file' => 'nullable|file|max:20480|mimes:' .
-                self::MATERIAL_MIMES,
+            'file' => [
+                'nullable',
+                'file',
+                'max:' . self::MATERIAL_MAX_KB,
+                'mimes:' . self::MATERIAL_MIMES,
+                'extensions:' . self::MATERIAL_MIMES,
+            ],
+        ], [
+            'file.max' => 'Ukuran berkas maksimal 50 MB.',
+            'file.mimes' => 'Format berkas tidak didukung.',
+            'file.extensions' => 'Ekstensi berkas tidak didukung.',
         ]);
 
         $filePath = null;
 
         if ($request->hasFile('file')) {
-            $filePath = $request->file('file')
-                ->store('materials', 'public');
+            $filePath = $this->storeMaterialFile($request->file('file'));
         }
 
         try {
@@ -273,8 +303,17 @@ class ClassroomController extends Controller
         $v = $request->validate([
             'title' => 'required|string|max:150',
             'description' => 'nullable|string',
-            'file' => 'nullable|file|max:20480|mimes:' .
-                self::MATERIAL_MIMES,
+            'file' => [
+                'nullable',
+                'file',
+                'max:' . self::MATERIAL_MAX_KB,
+                'mimes:' . self::MATERIAL_MIMES,
+                'extensions:' . self::MATERIAL_MIMES,
+            ],
+        ], [
+            'file.max' => 'Ukuran berkas maksimal 50 MB.',
+            'file.mimes' => 'Format berkas tidak didukung.',
+            'file.extensions' => 'Ekstensi berkas tidak didukung.',
         ]);
 
         $data = [
@@ -287,8 +326,7 @@ class ClassroomController extends Controller
         $newFilePath = null;
 
         if ($request->hasFile('file')) {
-            $newFilePath = $request->file('file')
-                ->store('materials', 'public');
+            $newFilePath = $this->storeMaterialFile($request->file('file'));
 
             $data['file_path'] = $newFilePath;
         }
