@@ -153,32 +153,57 @@
                                     </span>
                                 </td>
                                 <td class="text-end pe-4">
-                                    <div class="d-inline-flex gap-2">
-                                        <button type="button" class="btn btn-sm btn-outline-primary"
-                                                data-bs-toggle="collapse"
-                                                data-bs-target="#siswa-kelas-{{ $class->class_id }}"
-                                                aria-expanded="false"
-                                                aria-controls="siswa-kelas-{{ $class->class_id }}">
-                                            <i class="bi bi-eye me-1"></i> Lihat Siswa
-                                        </button>
-                                        @if($canDeleteClass)
-                                            <form action="{{ route('admin.classes.destroy', $class->class_id) }}"
-                                                  method="POST"
-                                                  onsubmit="return confirm({{ \Illuminate\Support\Js::from('Yakin ingin menghapus kelas ' . $classDisplayName . '?') }})">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-sm btn-outline-danger"
-                                                        aria-label="Hapus kelas {{ $classDisplayName }}">
+                                    <div class="d-flex flex-column align-items-end gap-2">
+                                        <div class="d-inline-flex gap-2">
+                                            <button type="button" class="btn btn-sm btn-outline-primary"
+                                                    data-bs-toggle="collapse"
+                                                    data-bs-target="#siswa-kelas-{{ $class->class_id }}"
+                                                    aria-expanded="false"
+                                                    aria-controls="siswa-kelas-{{ $class->class_id }}">
+                                                <i class="bi bi-eye me-1"></i> Lihat Siswa
+                                            </button>
+                                            @if($canDeleteClass)
+                                                <form action="{{ route('admin.classes.destroy', $class->class_id) }}"
+                                                      method="POST"
+                                                      onsubmit="return confirm({{ \Illuminate\Support\Js::from('Yakin ingin menghapus kelas ' . $classDisplayName . '?') }})">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                            aria-label="Hapus kelas {{ $classDisplayName }}">
+                                                        <i class="bi bi-trash"></i> Hapus
+                                                    </button>
+                                                </form>
+                                            @else
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled
+                                                        title="Kelas hanya dapat dihapus jika tidak memiliki siswa atau kelas mata pelajaran."
+                                                        aria-label="Hapus kelas {{ $classDisplayName }} (masih digunakan)">
                                                     <i class="bi bi-trash"></i> Hapus
                                                 </button>
-                                            </form>
-                                        @else
-                                            <button type="button" class="btn btn-sm btn-outline-secondary" disabled
-                                                    title="Kelas hanya dapat dihapus jika tidak memiliki siswa atau kelas mata pelajaran."
-                                                    aria-label="Hapus kelas {{ $classDisplayName }} (masih digunakan)">
-                                                <i class="bi bi-trash"></i> Hapus
+                                            @endif
+                                        </div>
+                                        <form action="{{ route('admin.classes.homeroom-teacher.update', $class->class_id) }}"
+                                              method="POST" class="d-flex gap-1">
+                                            @csrf
+                                            @method('PATCH')
+                                            <label class="visually-hidden" for="wali-kelas-{{ $class->class_id }}">
+                                                Wali kelas {{ $classDisplayName }}
+                                            </label>
+                                            <select id="wali-kelas-{{ $class->class_id }}"
+                                                    name="homeroom_teacher_id"
+                                                    class="form-select form-select-sm"
+                                                    aria-label="Pilih wali kelas {{ $classDisplayName }}">
+                                                <option value="">-- Tanpa wali kelas --</option>
+                                                @foreach($teachers as $teacher)
+                                                    <option value="{{ $teacher->nip }}"
+                                                        {{ (string) $teacherNip === (string) $teacher->nip ? 'selected' : '' }}>
+                                                        {{ $teacher->user?->name ?? $teacher->nip }} ({{ $teacher->nip }})
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                            <button type="submit" class="btn btn-sm btn-outline-success text-nowrap">
+                                                <i class="bi bi-person-check me-1"></i> Simpan
                                             </button>
-                                        @endif
+                                        </form>
                                     </div>
                                 </td>
                             </tr>

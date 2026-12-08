@@ -567,7 +567,9 @@
                             @php
                                 $subjectTitle = $item->subject->name ?? ($item->subject_code ?? 'Mata Pelajaran');
                                 $className = $item->schoolClass->name ?? ($item->class_id ?? 'Kelas');
-                                $teacherName = $item->teacher->user->name ?? 'Guru Pengampu';
+                                $teacherName = $isStudent
+                                    ? ($item->teacher?->user?->name ?? 'Guru Pengampu')
+                                    : $user->name;
                                 $cstId = $item->cst_id;
                                 $targetUrl = $isStudent 
                                     ? route('siswa.classes.show', $cstId) 
@@ -577,61 +579,29 @@
                                 $subjectSymbol = $getSubjectSymbol($subjectTitle, $item->subject_code ?? null);
                             @endphp
 
-                            <a href="{{ $targetUrl }}" data-profile-class-card class="feed-card rounded-2xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-md hover:border-[#BBD7E9] hover:-translate-y-1 transition group">
-                                <div>
-                                    {{-- CARD THUMBNAIL / TOP BANNER --}}
-                                    <div class="h-32 relative overflow-hidden p-4 text-white flex flex-col justify-between bg-[#123B60]">
-                                        @if($subjectCoverImage)
-                                            <img src="{{ $subjectCoverImage }}"
-                                                 alt="{{ $subjectTitle }}"
-                                                 class="absolute inset-0 h-full w-full object-cover transition transform group-hover:scale-105 duration-300">
-                                            <div class="absolute inset-0 bg-gradient-to-t from-[#091a30]/85 via-[#10243E]/45 to-transparent"></div>
-                                        @else
-                                            <div class="absolute -right-4 -top-6 text-7xl font-serif-title font-extrabold text-white/10 select-none">
-                                                {{ strtoupper(substr($subjectTitle, 0, 1)) }}
-                                            </div>
-                                        @endif
-
-                                        <div class="flex items-center justify-between relative z-10">
-                                            <span class="rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase backdrop-blur-sm shadow-sm border border-white/20">
-                                                {{ $className }}
-                                            </span>
-                                            <span class="rounded-lg bg-white/20 px-2 py-0.5 text-[10px] font-extrabold tracking-wider backdrop-blur-sm border border-white/25">
-                                                {{ $subjectSymbol }}
-                                            </span>
-                                        </div>
-
-                                        <h4 class="font-serif-title text-base font-bold truncate relative z-10 drop-shadow-md text-white group-hover:text-cyan-200 transition">
-                                            {{ $subjectTitle }}
-                                        </h4>
-                                    </div>
-
-                                    {{-- CARD BODY --}}
-                                    <div class="p-4 space-y-3">
-                                        <div class="flex items-center gap-2.5 text-xs text-slate-600">
-                                            <div class="h-6 w-6 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center font-bold text-slate-700 text-[10px] shrink-0">
-                                                {{ strtoupper(substr($teacherName, 0, 1)) }}
-                                            </div>
-                                            <span class="truncate font-medium">{{ $teacherName }}</span>
-                                        </div>
-
-                                        @if(!$isStudent && isset($item->joined_students_count))
-                                            <div class="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100">
-                                                <span>Siswa Terdaftar</span>
-                                                <span class="font-bold text-slate-800">{{ $item->joined_students_count }} Siswa</span>
-                                            </div>
-                                        @endif
-                                    </div>
-                                </div>
-
-                                {{-- CARD FOOTER BUTTON --}}
-                                <div class="p-4 pt-0">
-                                    <div class="w-full flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 group-hover:bg-[#123B60] group-hover:text-white py-2 text-xs font-bold text-slate-700 transition">
-                                        <span>Buka Ruang Kelas</span>
-                                        <span>&rarr;</span>
-                                    </div>
-                                </div>
-                            </a>
+                            <x-subject-class-card
+                                :href="$targetUrl"
+                                data-profile-class-card
+                                :subject-name="$subjectTitle"
+                                :category="strtoupper($subjectTitle)"
+                                :symbol="$subjectSymbol"
+                                :image-url="$subjectCoverImage"
+                                :class-name="$className"
+                                :semester="$item->semester ?? null"
+                                :teacher-name="$teacherName"
+                                :academic-year="$item->academic_year ?? null"
+                                :stats="$isStudent
+                                    ? [
+                                        'Materi' => $item->materials_count ?? 0,
+                                        'Tugas' => $item->assignments_count ?? 0,
+                                        'Ujian' => $item->exams_count ?? 0,
+                                    ]
+                                    : [
+                                        'Siswa' => $item->joined_students_count ?? 0,
+                                        'Materi' => $item->materials_count ?? 0,
+                                        'Tugas' => $item->assignments_count ?? 0,
+                                    ]"
+                            />
                         @endforeach
                     </div>
 

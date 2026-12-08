@@ -392,88 +392,24 @@
                                 $teacherName = $c->teacher->user->name ?? $c->teacher->name ?? 'Guru Pengampu';
                             @endphp
 
-                            <a href="{{ route('siswa.classes.show', $c->cst_id) }}"
-                               data-class-card
-                               data-search="{{ strtolower($subjectName . ' ' . $className . ' ' . $teacherName) }}"
-                               class="eclass-card group">
-
-                                {{-- COVER GAMBAR MAPEL --}}
-                                <div class="eclass-card-cover" style="{{ empty($theme['imageUrl']) ? 'background: ' . $theme['gradient'] : '' }}">
-                                    @if(!empty($theme['imageUrl']))
-                                        <img src="{{ $theme['imageUrl'] }}" alt="{{ $subjectName }}" class="eclass-cover-image">
-                                        <div class="eclass-cover-overlay"></div>
-                                    @endif
-
-                                    {{-- HEADER BAR: KELAS dan SEMESTER --}}
-                                    <div class="relative z-10 flex items-center justify-between gap-2">
-                                        <span class="inline-flex items-center rounded-lg bg-white/20 backdrop-blur-md px-2.5 py-1 text-[10px] font-bold text-white border border-white/30">
-                                            {{ $className }}
-                                        </span>
-                                        <span class="rounded-full bg-white/15 backdrop-blur-md px-2.5 py-0.5 text-[10px] font-semibold text-white/90 border border-white/20">
-                                            Semester {{ ucfirst($c->semester ?? 'Ganjil') }}
-                                        </span>
-                                    </div>
-
-                                    {{-- FOOTER BAR: KATEGORI dan MONOGRAM --}}
-                                    <div class="relative z-10 flex items-end justify-between gap-3 mt-6">
-                                        <div>
-                                            <p class="text-[9px] font-extrabold uppercase tracking-[.15em] text-white/80">
-                                                {{ $theme['category'] }}
-                                            </p>
-                                            <h3 class="eclass-serif text-xl font-bold text-white leading-tight mt-0.5 drop-shadow">
-                                                {{ $subjectName }}
-                                            </h3>
-                                        </div>
-
-                                        <div class="eclass-cover-symbol drop-shadow-md">
-                                            {{ $theme['symbol'] }}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {{-- BODY KELAS --}}
-                                <div class="eclass-card-body space-y-4">
-                                    {{-- GURU PENGAJAR --}}
-                                    <div class="flex items-center gap-3">
-                                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[#123B60] font-black text-xs">
-                                            {{ strtoupper(substr($teacherName, 0, 2)) }}
-                                        </div>
-                                        <div class="min-w-0">
-                                            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Guru Pengampu</p>
-                                            <p class="truncate text-xs font-bold text-slate-800">
-                                                {{ $teacherName }}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    {{-- STATISTIK 3 KOLOM --}}
-                                    <div class="grid grid-cols-3 gap-2 pt-1">
-                                        <div class="eclass-card-stat">
-                                            <strong>{{ $c->materials_count ?? 0 }}</strong>
-                                            <span>Materi</span>
-                                        </div>
-                                        <div class="eclass-card-stat">
-                                            <strong>{{ $c->assignments_count ?? 0 }}</strong>
-                                            <span>Tugas</span>
-                                        </div>
-                                        <div class="eclass-card-stat">
-                                            <strong>{{ $c->exams_count ?? 0 }}</strong>
-                                            <span>Ujian</span>
-                                        </div>
-                                    </div>
-
-                                    {{-- FOOTER KELAS --}}
-                                    <div class="flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
-                                        <span class="text-[11px] text-slate-400 font-medium">
-                                            Tahun {{ $c->academic_year ?? '2025/2026' }}
-                                        </span>
-                                        <span class="inline-flex items-center gap-1 font-bold text-[#123B60] group-hover:text-[#267BB5] transition">
-                                            <span>Buka Ruang Kelas</span>
-                                            <span class="transition transform group-hover:translate-x-1">&rarr;</span>
-                                        </span>
-                                    </div>
-                                </div>
-                            </a>
+                            <x-subject-class-card
+                                :href="route('siswa.classes.show', $c->cst_id)"
+                                data-class-card
+                                :data-search="strtolower($subjectName . ' ' . $className . ' ' . $teacherName)"
+                                :subject-name="$subjectName"
+                                :category="$theme['category']"
+                                :symbol="$theme['symbol']"
+                                :image-url="$theme['imageUrl']"
+                                :class-name="$className"
+                                :semester="$c->semester ?? null"
+                                :teacher-name="$teacherName"
+                                :academic-year="$c->academic_year ?? null"
+                                :stats="[
+                                    'Materi' => $c->materials_count ?? 0,
+                                    'Tugas' => $c->assignments_count ?? 0,
+                                    'Ujian' => $c->exams_count ?? 0,
+                                ]"
+                            />
                         @endforeach
                     </div>
 

@@ -10,6 +10,7 @@ use App\Models\ExamSession;
 use App\Services\Access;
 use App\Services\ExamGrader;
 use App\Services\ExamTokenService;
+use App\Services\ExamWeightApplicator;
 use App\Services\QuestionWeightConfiguration;
 use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
@@ -265,7 +266,7 @@ class ExamController extends Controller
         ]);
     }
 
-    public function storeQuestion(Request $request, Exam $exam)
+    public function storeQuestion(Request $request, Exam $exam, ExamWeightApplicator $weightApplicator)
     {
         $this->own($request, $exam);
 
@@ -319,10 +320,12 @@ class ExamController extends Controller
                 ]);
         }
 
-        return back()->with('success', 'Soal berhasil ditambahkan.');
+        $weightApplicator->apply((int) $exam->exam_id);
+
+        return back()->with('success', 'Soal berhasil ditambahkan dan bobot ujian disesuaikan otomatis.');
     }
 
-    public function copyQuestions(Request $request, Exam $exam)
+    public function copyQuestions(Request $request, Exam $exam, ExamWeightApplicator $weightApplicator)
     {
         $this->own($request, $exam);
 
@@ -383,13 +386,19 @@ class ExamController extends Controller
             }
         }
 
-        return back()->with('success', $sourceQuestions->count() . ' soal berhasil disalin dari ujian sumber.');
+        $weightApplicator->apply((int) $exam->exam_id);
+
+        return back()->with(
+            'success',
+            $sourceQuestions->count() . ' soal berhasil disalin dan bobot ujian disesuaikan otomatis.'
+        );
     }
 
     public function updateQuestion(
         Request $request,
         Exam $exam,
-        ExamQuestion $question
+        ExamQuestion $question,
+        ExamWeightApplicator $weightApplicator
     ) {
         $this->own($request, $exam);
 
@@ -452,89 +461,29 @@ class ExamController extends Controller
             Storage::disk('public')->delete($oldImage);
         }
 
-        return back()->with('success', 'Soal berhasil diperbarui.');
+        $weightApplicator->apply((int) $exam->exam_id);
+
+        return back()->with('success', 'Soal berhasil diperbarui dan bobot ujian disesuaikan otomatis.');
     }
 
-    public function updateScore(
-        Request $request,
-        Exam $exam,
-        ExamQuestion $question
-    ) {
-        $this->own($request, $exam);
-
-        abort_unless(
-            $question->exam_id == $exam->exam_id,
-            404
-        );
-
-        $request->validate([
-            'score_weight' => ['required', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
-        ]);
-
-        DB::connection('mysql_guru')
-            ->table('exam_questions')
-            ->where('exam_question_id', $question->exam_question_id)
-            ->update([
-                'score_weight' => $request->input('score_weight'),
-                'updated_at' => now(),
-            ]);
-
-        return back()->with(
-            'success',
-            'Bobot soal berhasil diperbarui. Jika sudah ada sesi selesai, hitung ulang nilai dari halaman rekap.'
-        );
-    }
-
-    public function applySubjectWeights(Request $request, Exam $exam, ExamGrader $grader)
+    public function applySubjectWeights(Request $request, Exam $exam, ExamWeightApplicator $weightApplicator)
     {
         $this->own($request, $exam);
-        $exam->load('classSubjectTeacher.subject');
-
-        $connection = DB::connection('mysql_guru');
-        [$updated, $recalculated] = $connection->transaction(function () use ($connection, $exam, $grader) {
-            $connection->table('exams')
-                ->where('exam_id', $exam->exam_id)
-                ->lockForUpdate()
-                ->first(['exam_id']);
-
-            $questions = $connection->table('exam_questions')
-                ->where('exam_id', $exam->exam_id)
-                ->orderBy('exam_question_id')
-                ->lockForUpdate()
-                ->get(['exam_question_id', 'question_type']);
-            $weights = QuestionWeightConfiguration::forSubjectQuestions(
-                $questions->pluck('question_type')->all(),
-                $exam->classSubjectTeacher?->subject?->name ?? ''
-            );
-
-            foreach ($questions->values() as $index => $question) {
-                $connection->table('exam_questions')
-                    ->where('exam_question_id', $question->exam_question_id)
-                    ->update([
-                        'score_weight' => $weights[$index],
-                        'updated_at' => now(),
-                    ]);
-            }
-
-            $recalculated = $this->recalculateExamSessions($exam, $grader, $connection);
-
-            return [$questions->count(), $recalculated];
-        });
+        $result = $weightApplicator->apply((int) $exam->exam_id);
 
         return back()->with(
             'success',
             "Skema bobot "
-                . (QuestionWeightConfiguration::isExactSubject($exam->classSubjectTeacher?->subject?->name ?? '')
-                    ? 'eksak'
-                    : 'non-eksak')
-                . " diterapkan pada {$updated} soal. Nilai {$recalculated} sesi selesai ikut dihitung ulang."
+                . strtolower($result['category'])
+                . " diterapkan pada {$result['questions']} soal. Nilai {$result['recalculated_sessions']} sesi selesai ikut dihitung ulang."
         );
     }
 
     public function destroyQuestion(
         Request $request,
         Exam $exam,
-        ExamQuestion $question
+        ExamQuestion $question,
+        ExamWeightApplicator $weightApplicator
     ) {
         $this->own($request, $exam);
 
@@ -560,7 +509,9 @@ class ExamController extends Controller
             Storage::disk('public')->delete($imagePath);
         }
 
-        return back()->with('success', 'Soal berhasil dihapus.');
+        $weightApplicator->apply((int) $exam->exam_id);
+
+        return back()->with('success', 'Soal berhasil dihapus dan bobot ujian disesuaikan otomatis.');
     }
 
     // =========================================================
