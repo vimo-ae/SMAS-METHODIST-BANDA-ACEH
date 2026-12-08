@@ -17,7 +17,6 @@
     </x-slot>
 
     @php
-        $totalScore = min(100, (float) $answers->sum('score'));
         $isFinished = in_array($session->status, ['selesai', 'keluar'], true);
         $waktuSelesai = $session->finished_at ?? ($isFinished ? $session->updated_at : null);
         $durasiDetik = $session->started_at && $waktuSelesai

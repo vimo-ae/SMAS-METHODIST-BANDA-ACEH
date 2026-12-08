@@ -972,7 +972,7 @@ class ExamController extends Controller
         return $sessions->count();
     }
 
-    public function session(Request $request, ExamSession $session)
+    public function session(Request $request, ExamSession $session, ExamGrader $grader)
     {
         $exam = $session->exam()
             ->with('questions', 'classSubjectTeacher.subject')
@@ -989,11 +989,13 @@ class ExamController extends Controller
             ->where('students_id', $session->student_id)
             ->get()
             ->keyBy('question_id');
+        $totalScore = $grader->finalScore($session, 'mysql_guru');
 
         return view('guru.exams.session', compact(
             'session',
             'exam',
-            'answers'
+            'answers',
+            'totalScore'
         ));
     }
 
