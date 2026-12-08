@@ -96,7 +96,7 @@
                 }
             }
 
-            $imgUrl = \App\Support\SubjectImage::urlFor($subject, $subjectCode) ?? $imgUrl;
+            $imgUrl = \App\Support\SubjectImage::urlFor($subjectName, $subjectCode) ?? $imgUrl;
 
             if (!$imgUrl && file_exists(public_path('images/hero-school.jpg'))) {
                 $imgUrl = asset('images/hero-school.jpg');
