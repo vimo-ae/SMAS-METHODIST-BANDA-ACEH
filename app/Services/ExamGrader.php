@@ -127,7 +127,7 @@ class ExamGrader
                     }
                 }
                 $wrong += count(array_diff_key($ans, $key));
-                $score = max(0, $weight * ($match - $wrong) / count($key));
+                $score = $weight * $match / count($key);
                 $full = $match === count($key) && $wrong === 0;
                 return [round(min($weight, $score), 2), $full];
         }
