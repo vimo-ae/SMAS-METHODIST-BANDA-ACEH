@@ -984,54 +984,23 @@
                                         $subTheme = $getSubjectTheme($subName, $cst->subject_code);
                                         $clsName = $cst->schoolClass->name ?? '';
                                     @endphp
-                                    <article class="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:border-[#BBD7E9] hover:shadow-lg">
-                                        {{-- Mini Header Cover --}}
-                                        <div class="relative min-h-[130px] p-3 text-white overflow-hidden flex flex-col justify-center" style="{{ empty($subTheme['imageUrl']) ? 'background: ' . $subTheme['gradient'] : 'background-color: #123B60;' }}">
-                                            @if(!empty($subTheme['imageUrl']))
-                                                <img src="{{ $subTheme['imageUrl'] }}" alt="{{ $subName }}" class="absolute inset-0 h-full w-full object-cover transition transform group-hover:scale-105 duration-300">
-                                                <div class="absolute inset-0 bg-gradient-to-r from-[#091a30]/15 via-transparent to-[#123B60]/20 pointer-events-none"></div>
-                                            @endif
-                                            <div class="relative z-10 rounded-2xl border border-white/30 bg-[#0A1B2F]/30 p-3 shadow-lg backdrop-blur-sm">
-                                                <div class="flex items-center justify-between gap-2">
-                                                    <span class="rounded-md border border-white/30 bg-white/10 px-2 py-1 text-[10px] font-extrabold tracking-wider text-white">
-                                                        {{ $subTheme['symbol'] }}
-                                                    </span>
-                                                    <span class="truncate text-[10px] font-bold text-white/90">
-                                                        {{ $clsName }}
-                                                    </span>
-                                                </div>
-                                                <h4 class="mt-2 truncate font-serif text-base font-bold text-white">
-                                                    {{ $subName }}
-                                                </h4>
-                                            </div>
-                                        </div>
-
-                                        {{-- Body --}}
-                                        <div class="p-4 flex flex-col flex-grow justify-between">
-                                            <p class="text-xs text-slate-500 flex items-center gap-1.5">
-                                                <svg class="h-3.5 w-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
-                                                </svg>
-                                                <span class="truncate">{{ $cst->teacher?->user?->name ?? 'Guru Pengampu' }}</span>
-                                            </p>
-
-                                            <div class="mt-4 border-t border-slate-100 pt-3">
-                                                <div class="flex items-center justify-between text-[11px] text-slate-500 font-medium">
-                                                    <span>{{ $cst->materials_count }} Materi</span>
-                                                    <span>&bull;</span>
-                                                    <span>{{ $cst->assignments_count }} Tugas</span>
-                                                    <span>&bull;</span>
-                                                    <span>{{ $cst->exams_count }} Ujian</span>
-                                                </div>
-
-                                                <a href="{{ route('siswa.classes.show', $cst->cst_id) }}"
-                                                   class="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-50 border border-slate-200 py-2 text-xs font-bold text-[#123B60] transition hover:bg-[#123B60] hover:text-white hover:border-[#123B60]">
-                                                    <span>Masuk Kelas</span>
-                                                    <span>&rarr;</span>
-                                                </a>
-                                            </div>
-                                        </div>
-                                    </article>
+                                    <x-subject-class-card
+                                        :href="route('siswa.classes.show', $cst->cst_id)"
+                                        :subject-name="$subName"
+                                        :category="$subTheme['category']"
+                                        :symbol="$subTheme['symbol']"
+                                        :image-url="$subTheme['imageUrl']"
+                                        :class-name="$clsName"
+                                        :semester="$cst->semester ?? null"
+                                        :teacher-name="$cst->teacher?->user?->name ?? 'Guru Pengampu'"
+                                        :academic-year="$cst->academic_year ?? null"
+                                        :stats="[
+                                            'Materi' => $cst->materials_count ?? 0,
+                                            'Tugas' => $cst->assignments_count ?? 0,
+                                            'Ujian' => $cst->exams_count ?? 0,
+                                        ]"
+                                        footer-label="Masuk Kelas"
+                                    />
                                 @endforeach
                             </div>
                         @else

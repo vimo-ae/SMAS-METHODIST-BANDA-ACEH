@@ -41,6 +41,7 @@ class ProfileController extends Controller
             $student->load(['schoolClass']);
             $classes = $student->activeJoinedClasses()
                 ->with(['subject', 'schoolClass', 'teacher.user'])
+                ->withCount(['materials', 'assignments', 'exams'])
                 ->get();
 
             $stats = [
@@ -52,7 +53,7 @@ class ProfileController extends Controller
             $teacher->load(['homeroomClasses']);
             $classes = $teacher->classSubjectTeachers()
                 ->with(['subject', 'schoolClass'])
-                ->withCount('joinedStudents')
+                ->withCount(['joinedStudents', 'materials', 'assignments', 'exams'])
                 ->get();
 
             $cstIds = $classes->pluck('cst_id');

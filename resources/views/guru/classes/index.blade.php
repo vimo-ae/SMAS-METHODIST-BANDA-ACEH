@@ -982,108 +982,25 @@
                                 ) ?? ($theme['image'] ?? null);
                             @endphp
 
-                            <a href="{{ route('guru.classes.show', $class->cst_id) }}"
-                               data-guru-class-card
-                               data-search="{{ strtolower($subjectName . ' ' . ($class->schoolClass->name ?? '') . ' ' . ($class->subject_code ?? '')) }}"
-                               class="eclass-card"
-                               title="Klik untuk membuka kelas {{ $class->schoolClass->name ?? '' }} {{ $subjectName }}">
-
-                                {{-- SUBJECT COVER --}}
-
-                                <div class="eclass-card-cover {{ !empty($theme['image']) ? 'has-image' : '' }}"
-                                     style="{{ empty($theme['image']) ? 'background: ' . $theme['background'] : '' }}">
-
-                                    @if(!empty($theme['image']))
-                                        <img src="{{ $theme['image'] }}"
-                                             alt="{{ $subjectName }}"
-                                             class="eclass-cover-image">
-                                        <div class="eclass-cover-overlay"></div>
-                                    @endif
-
-                                    <div class="eclass-cover-content">
-
-                                        <p class="eclass-cover-category">
-                                            {{ $theme['category'] }}
-                                        </p>
-
-                                        <h3 class="eclass-cover-name">
-                                            {{ $subjectName }}
-                                        </h3>
-
-                                        <p class="eclass-cover-description">
-                                            {{ $theme['description'] }}
-                                        </p>
-
-                                    </div>
-
-                                    <div class="eclass-cover-symbol">
-                                        {{ $theme['symbol'] }}
-                                    </div>
-
-                                </div>
-
-                                {{-- CARD CONTENT --}}
-
-                                <div class="eclass-card-body">
-
-                                    <p class="eclass-class-label">
-                                        KELAS
-                                    </p>
-
-                                    <h3 class="eclass-class-name">
-                                        {{ $class->schoolClass->name ?? 'Kelas '.$class->class_id }}
-                                    </h3>
-
-                                    <p class="eclass-class-meta">
-                                        {{ $class->academic_year ?? 'Tahun akademik belum tersedia' }}
-                                        ·
-                                        Semester {{ ucfirst($class->semester ?? '-') }}
-                                    </p>
-
-                                    {{-- STATISTICS --}}
-
-                                    <div class="eclass-card-stats">
-
-                                        <div class="eclass-card-stat">
-                                            <strong>
-                                                {{ $class->joined_students_count ?? 0 }}
-                                            </strong>
-                                            <span>Siswa</span>
-                                        </div>
-
-                                        <div class="eclass-card-stat">
-                                            <strong>
-                                                {{ $class->materials_count ?? 0 }}
-                                            </strong>
-                                            <span>Materi</span>
-                                        </div>
-
-                                        <div class="eclass-card-stat">
-                                            <strong>
-                                                {{ $class->assignments_count ?? 0 }}
-                                            </strong>
-                                            <span>Tugas</span>
-                                        </div>
-
-                                    </div>
-
-                                    {{-- FOOTER --}}
-
-                                    <div class="eclass-card-footer">
-
-                                        <span class="eclass-year">
-                                            Kelas Pembelajaran
-                                        </span>
-
-                                        <span class="eclass-open">
-                                            Buka Kelas <span>→</span>
-                                        </span>
-
-                                    </div>
-
-                                </div>
-
-                            </a>
+                            <x-subject-class-card
+                                :href="route('guru.classes.show', $class->cst_id)"
+                                data-guru-class-card
+                                :data-search="strtolower($subjectName . ' ' . ($class->schoolClass->name ?? '') . ' ' . ($class->subject_code ?? ''))"
+                                :subject-name="$subjectName"
+                                :category="$theme['category']"
+                                :symbol="$theme['symbol']"
+                                :image-url="$theme['image']"
+                                :class-name="$class->schoolClass->name ?? 'Kelas ' . $class->class_id"
+                                :semester="$class->semester ?? null"
+                                :teacher-name="auth()->user()->name"
+                                :academic-year="$class->academic_year ?? null"
+                                :stats="[
+                                    'Siswa' => $class->joined_students_count ?? 0,
+                                    'Materi' => $class->materials_count ?? 0,
+                                    'Tugas' => $class->assignments_count ?? 0,
+                                ]"
+                                footer-label="Buka Kelas"
+                            />
 
                         @endforeach
 

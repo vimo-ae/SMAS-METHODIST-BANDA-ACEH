@@ -1378,91 +1378,22 @@
                                 ) ?? ($theme['image'] ?? null);
                             @endphp
 
-                            {{-- KARTU KELAS: LANGSUNG BISA DIKLIK --}}
-                            <a href="{{ route('guru.classes.show', $class->cst_id) }}"
-                               class="academy-class-card group"
-                               title="Klik untuk membuka kelas {{ $class->class_name }} {{ $class->subject_name }}">
-
-                                <div class="academy-class-cover {{ !empty($theme['image']) ? 'has-image' : '' }}"
-                                     style="{{ empty($theme['image']) ? 'background: ' . $theme['background'] : '' }}">
-
-                                    @if(!empty($theme['image']))
-                                        <img src="{{ $theme['image'] }}"
-                                             alt="{{ $class->subject_name }}"
-                                             class="academy-cover-image">
-                                        <div class="academy-cover-overlay"></div>
-                                    @endif
-
-                                    <div class="academy-class-cover-info">
-                                        <p class="academy-class-cover-label">
-                                            {{ $theme['label'] }}
-                                        </p>
-                                        <h3 class="academy-class-cover-title">
-                                            {{ $class->subject_name }}
-                                        </h3>
-                                        <p class="mt-1 text-[10px] text-white/90">
-                                            {{ $theme['description'] }}
-                                        </p>
-                                    </div>
-
-                                    <div class="academy-class-symbol group-hover:scale-110 transition duration-300">
-                                        {{ $theme['icon'] }}
-                                    </div>
-                                </div>
-
-                                <div class="academy-class-body">
-                                    <p class="text-[9px] font-bold uppercase tracking-[.15em] text-slate-400">
-                                        KELAS
-                                    </p>
-
-                                    <h3 class="academy-class-name group-hover:text-[#267BB5] transition">
-                                        {{ $class->class_name }}
-                                    </h3>
-
-                                    <p class="academy-class-meta">
-                                        {{ $class->student_count }} siswa terdaftar
-                                    </p>
-
-                                    <div class="academy-class-numbers">
-                                        <div>
-                                            <p class="academy-class-number">
-                                                {{ $class->student_count }}
-                                            </p>
-                                            <p class="academy-class-number-label">
-                                                Siswa
-                                            </p>
-                                        </div>
-
-                                        <div>
-                                            <p class="academy-class-number">
-                                                {{ $class->assignment_count }}
-                                            </p>
-                                            <p class="academy-class-number-label">
-                                                Tugas
-                                            </p>
-                                        </div>
-
-                                        <div>
-                                            <p class="academy-class-number">
-                                                {{ $class->exam_count }}
-                                            </p>
-                                            <p class="academy-class-number-label">
-                                                Ujian
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <div class="academy-class-footer">
-                                        <span class="text-[10px] text-slate-400">
-                                            {{ $class->published_exam_count }} ujian aktif
-                                        </span>
-
-                                        <span class="academy-class-link group-hover:translate-x-1 transition">
-                                            Buka Kelas <span>→</span>
-                                        </span>
-                                    </div>
-                                </div>
-                            </a>
+                            <x-subject-class-card
+                                :href="route('guru.classes.show', $class->cst_id)"
+                                :subject-name="$class->subject_name"
+                                :category="$theme['label']"
+                                :symbol="$theme['icon']"
+                                :image-url="$theme['image'] ?? null"
+                                :class-name="$class->class_name"
+                                :teacher-name="auth()->user()->name"
+                                :stats="[
+                                    'Siswa' => $class->student_count ?? 0,
+                                    'Tugas' => $class->assignment_count ?? 0,
+                                    'Ujian' => $class->exam_count ?? 0,
+                                ]"
+                                footer-label="Buka Kelas"
+                                :title="'Buka kelas ' . $class->class_name . ' ' . $class->subject_name"
+                            />
                         @empty
                             <div class="col-span-full rounded-2xl border border-dashed border-blue-200 bg-white px-6 py-14 text-center">
                                 <div class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-blue-50 text-blue-600">

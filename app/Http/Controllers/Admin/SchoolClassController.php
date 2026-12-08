@@ -57,13 +57,57 @@ class SchoolClassController extends Controller
             ->groupBy(fn ($item) => (string) $item->class_id);
 
         $allClasses = SchoolClass::on('mysql_admin')->orderBy('name')->get();
+        $teachers = Teacher::on('mysql_admin')
+            ->with('user')
+            ->orderBy('nip')
+            ->get();
 
         return view('admin.classes.index', [
             'classes'         => $classes,
             'academicYears'   => $academicYears,
             'studentsByClass' => $studentsByClass,
             'allClasses'      => $allClasses,
+            'teachers'        => $teachers,
         ]);
+    }
+
+    public function updateHomeroomTeacher(Request $request, string $classId)
+    {
+        $validated = $request->validate([
+            'homeroom_teacher_id' => 'nullable|string|exists:mysql_admin.teachers,nip',
+        ], [
+            'homeroom_teacher_id.exists' => 'Guru yang dipilih tidak ditemukan.',
+        ]);
+
+        $connection = DB::connection('mysql_admin');
+        $className = $connection->transaction(function () use ($connection, $classId, $validated) {
+            $class = $connection->table('classes')
+                ->where('class_id', $classId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $class) {
+                return null;
+            }
+
+            $connection->table('classes')
+                ->where('class_id', $classId)
+                ->update([
+                    'homeroom_teacher_id' => $validated['homeroom_teacher_id'] ?? null,
+                ]);
+
+            return $class->name;
+        });
+
+        if ($className === null) {
+            return redirect()
+                ->route('admin.classes.index')
+                ->with('error', 'Data kelas tidak ditemukan.');
+        }
+
+        return redirect()
+            ->route('admin.classes.index')
+            ->with('success', "Wali kelas untuk kelas {$className} berhasil diperbarui.");
     }
 
     /**

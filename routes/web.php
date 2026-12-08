@@ -261,10 +261,6 @@ Route::middleware(['auth', 'role:guru'])->group(function () {
         Route::put('/{exam}/questions/{question}', [GuruExam::class, 'updateQuestion'])
             ->name('questions.update');
 
-        // Update nilai soal
-        Route::patch('/{exam}/questions/{question}/score', [GuruExam::class, 'updateScore'])
-            ->name('questions.update-score');
-
         // Hapus soal
         Route::delete('/{exam}/questions/{question}', [GuruExam::class, 'destroyQuestion'])
             ->name('questions.destroy');
@@ -451,6 +447,9 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
             ->name('classes.index');
         Route::post('/classes/promote', [\App\Http\Controllers\Admin\SchoolClassController::class, 'promote'])
             ->name('classes.promote');
+        Route::patch('/classes/{classId}/homeroom-teacher', [\App\Http\Controllers\Admin\SchoolClassController::class, 'updateHomeroomTeacher'])
+            ->whereNumber('classId')
+            ->name('classes.homeroom-teacher.update');
         Route::delete('/classes/{classId}', [\App\Http\Controllers\Admin\SchoolClassController::class, 'destroy'])
             ->whereNumber('classId')
             ->name('classes.destroy');

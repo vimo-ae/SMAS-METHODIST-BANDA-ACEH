@@ -416,9 +416,10 @@
                 </div>
 
                 <p class="mt-4 text-xs leading-5 text-slate-600">
-                    Eksak: PG 2, PGK 3, menjodohkan 2, esai 8. Non-eksak: PG 2, PGK 2,
-                    menjodohkan 2, esai 8. Bobot dibagi proporsional dan dinormalisasi menjadi tepat 100
-                    jika jumlah soal berbeda dari komposisi contoh. Nilai sesi selesai ikut dihitung ulang.
+                    Acuan jumlah soal: Eksak PG 10, PGK 10, menjodohkan 5, esai 5; non-eksak PG 10,
+                    PGK 15, menjodohkan 5, esai 5. Bobot per soal mengikuti kategori di atas dan total
+                    dinormalisasi menjadi 100 bila jumlah soal berbeda. Benar/Salah masuk kategori PGK.
+                    Skema diterapkan otomatis saat soal ditambah, diubah, atau dihapus.
                 </p>
 
                 <form action="{{ route('guru.exams.questions.apply-subject-weights', $exam) }}"
@@ -772,17 +773,6 @@
                             </div>
 
                             <div class="flex items-center gap-2">
-                                <form action="{{ route('guru.exams.questions.update-score', [$exam, $q]) }}" method="POST" class="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white p-1">
-                                    @csrf
-                                    @method('PATCH')
-                                    <label for="score-weight-{{ $q->exam_question_id }}" class="sr-only">Bobot soal nomor {{ $index + 1 }}</label>
-                                    <input id="score-weight-{{ $q->exam_question_id }}" type="number" name="score_weight" min="0" max="100" step="0.01"
-                                           value="{{ number_format((float) $q->score_weight, 2, '.', '') }}"
-                                           class="w-20 rounded-md border-slate-200 px-2 py-1 text-xs font-bold text-slate-700 focus:border-[#267BB5] focus:ring-[#267BB5]">
-                                    <button type="submit" class="rounded-md bg-blue-50 px-2 py-1 text-[10px] font-bold text-[#123B60] transition hover:bg-blue-100">
-                                        Bobot
-                                    </button>
-                                </form>
                                 <button type="button"
                                         @click='loadEditData(@json($q), "{{ route("guru.exams.questions.update", [$exam, $q]) }}", {{ $index + 1 }})'
                                         class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-[#123B60] transition hover:bg-blue-100">
