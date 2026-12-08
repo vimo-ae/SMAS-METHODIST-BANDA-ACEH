@@ -419,7 +419,8 @@
                     Acuan jumlah soal: Eksak PG 10, PGK 10, menjodohkan 5, esai 5; non-eksak PG 10,
                     PGK 15, menjodohkan 5, esai 5. Bobot per soal mengikuti kategori di atas dan total
                     dinormalisasi menjadi 100 bila jumlah soal berbeda. Benar/Salah masuk kategori PGK.
-                    Skema diterapkan otomatis saat soal ditambah, diubah, atau dihapus.
+                    Skema diterapkan otomatis saat soal ditambah, diubah, atau dihapus. Bobot juga dapat
+                    disesuaikan manual; tombol Generate akan menerapkan ulang skema ke semua soal.
                 </p>
 
                 <form action="{{ route('guru.exams.questions.apply-subject-weights', $exam) }}"
@@ -430,7 +431,7 @@
                     <button type="submit"
                             @disabled($totalQuestions === 0)
                             class="inline-flex items-center gap-2 rounded-xl bg-[#123B60] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0B2B48] disabled:cursor-not-allowed disabled:opacity-40">
-                        Terapkan Bobot Otomatis
+                        Generate Bobot Otomatis
                     </button>
                     @error('weights')
                         <p class="mt-2 text-xs font-semibold text-rose-700">{{ $message }}</p>
@@ -773,6 +774,27 @@
                             </div>
 
                             <div class="flex items-center gap-2">
+                                <form action="{{ route('guru.exams.questions.update-score', [$exam, $q]) }}"
+                                      method="POST"
+                                      class="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white p-1">
+                                    @csrf
+                                    @method('PATCH')
+                                    <label for="score-weight-{{ $q->exam_question_id }}" class="sr-only">
+                                        Bobot soal nomor {{ $index + 1 }}
+                                    </label>
+                                    <input id="score-weight-{{ $q->exam_question_id }}"
+                                           type="number"
+                                           name="score_weight"
+                                           min="0"
+                                           max="100"
+                                           step="0.01"
+                                           value="{{ number_format((float) $q->score_weight, 2, '.', '') }}"
+                                           class="w-20 rounded-md border-slate-200 px-2 py-1 text-xs font-bold text-slate-700 focus:border-[#267BB5] focus:ring-[#267BB5]">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-50 px-2 py-1 text-[10px] font-bold text-[#123B60] transition hover:bg-blue-100">
+                                        Bobot
+                                    </button>
+                                </form>
                                 <button type="button"
                                         @click='loadEditData(@json($q), "{{ route("guru.exams.questions.update", [$exam, $q]) }}", {{ $index + 1 }})'
                                         class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-[#123B60] transition hover:bg-blue-100">

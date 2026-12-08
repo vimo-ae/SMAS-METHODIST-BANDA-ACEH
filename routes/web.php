@@ -261,6 +261,9 @@ Route::middleware(['auth', 'role:guru'])->group(function () {
         Route::put('/{exam}/questions/{question}', [GuruExam::class, 'updateQuestion'])
             ->name('questions.update');
 
+        Route::patch('/{exam}/questions/{question}/score', [GuruExam::class, 'updateScore'])
+            ->name('questions.update-score');
+
         // Hapus soal
         Route::delete('/{exam}/questions/{question}', [GuruExam::class, 'destroyQuestion'])
             ->name('questions.destroy');
