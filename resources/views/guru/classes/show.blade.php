@@ -752,6 +752,7 @@
                                     class="js-edit-material lms-btn lms-btn-light"
                                     data-action="{{ route('guru.classes.materials.update', ['cst' => $cst->cst_id, 'material' => $material->material_id]) }}"
                                     data-title="{{ $material->title }}"
+                                    data-file-name="{{ $material->file_path ? basename($material->file_path) : '' }}"
                                     data-description="{{ $material->description }}">
                                 Edit
                             </button>
@@ -1312,14 +1313,26 @@
 
                 <div>
                     <label class="lms-label">Ganti Berkas Materi</label>
-                    <input type="file"
-                           name="file"
-                           data-allowed="pdf,doc,docx,ppt,pptx,xls,xlsx,jpg,jpeg,png,mp4,zip"
-                           data-max-mb="20"
-                           accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.mp4,.zip"
-                           class="block w-full rounded-xl border border-slate-200 p-3 text-xs">
-                    <p class="mt-2 text-[10px] text-slate-400">
-                        Biarkan kosong jika tidak ingin mengganti berkas yang sudah ada.
+                    <div class="rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/40 p-5 text-center transition hover:border-blue-400">
+                        <div data-dropzone-prompt>
+                            <div class="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-blue-100 text-[#267BB5]">
+                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z"/>
+                                </svg>
+                            </div>
+                            <p class="mt-2 text-xs font-bold text-slate-700">Pilih berkas pengganti</p>
+                            <p class="mt-1 text-[11px] text-slate-400">PDF, Office, JPG/PNG, MP4, ZIP, atau TXT · Maksimal 50 MB</p>
+                        </div>
+                        <input type="file"
+                               name="file"
+                               data-allowed="pdf,doc,docx,ppt,pptx,xls,xlsx,jpg,jpeg,png,mp4,zip,txt"
+                               data-max-mb="50"
+                               accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.mp4,.zip,.txt"
+                               class="mt-4 block w-full text-xs text-slate-500 file:mr-4 file:rounded-xl file:border-0 file:bg-blue-600 file:px-4 file:py-2.5 file:text-xs file:font-bold file:text-white hover:file:bg-blue-700">
+                    </div>
+                    <p class="mt-2 text-[11px] text-slate-500">
+                        Berkas saat ini: <strong id="edit-material-current-file" class="break-all text-slate-700">Belum ada berkas</strong>.
+                        Biarkan kosong jika tidak ingin mengganti berkas.
                     </p>
                 </div>
 
@@ -1627,6 +1640,8 @@
 
                     document.getElementById('edit-material-title').value =
                         button.dataset.title || '';
+                    document.getElementById('edit-material-current-file').textContent =
+                        button.dataset.fileName || 'Belum ada berkas';
 
                     qMatEdit.setContents([]);
 

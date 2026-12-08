@@ -86,7 +86,10 @@
 
     function clearPreview(input) {
         const preview = input.parentElement.querySelector('[data-file-preview]');
-        if (preview) preview.remove();
+        if (preview) {
+            preview.querySelectorAll('img[src^="blob:"]').forEach(image => URL.revokeObjectURL(image.src));
+            preview.remove();
+        }
 
         const dropzonePrompt = input.parentElement.querySelector('[data-dropzone-prompt]');
         if (dropzonePrompt) {
@@ -95,12 +98,23 @@
         input.style.display = '';
     }
 
+    function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, char => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+        })[char]);
+    }
+
     function renderPreview(input, file) {
         clearPreview(input);
 
         const ext = (ALIAS[file.name.split('.').pop().toLowerCase()]) || file.name.split('.').pop().toLowerCase();
         const meta = FILE_META[ext] || FILE_META.default;
         const sizeText = formatBytes(file.size);
+        const fileName = escapeHtml(file.name);
 
         const preview = document.createElement('div');
         preview.setAttribute('data-file-preview', '');
@@ -113,7 +127,7 @@
             const objUrl = URL.createObjectURL(file);
             iconOrThumbHtml = `
                 <div class="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-xs">
-                    <img src="${objUrl}" alt="${file.name}" class="h-full w-full object-cover">
+                    <img src="${objUrl}" alt="${fileName}" class="h-full w-full object-cover">
                 </div>
             `;
         } else {
@@ -141,8 +155,8 @@
                                 Siap Diunggah
                             </span>
                         </div>
-                        <h4 class="mt-1 text-xs sm:text-sm font-extrabold text-slate-800 truncate" title="${file.name}">
-                            ${file.name}
+                        <h4 class="mt-1 text-xs sm:text-sm font-extrabold text-slate-800 truncate" title="${fileName}">
+                            ${fileName}
                         </h4>
                         <p class="text-[11px] text-slate-400 font-medium">
                             Ukuran Berkas: <strong class="text-slate-600">${sizeText}</strong> &bull; Ekstensi: <span class="uppercase font-mono">${ext}</span>
@@ -218,7 +232,7 @@
         if (msg) {
             box.innerHTML = `
                 <svg class="w-4 h-4 text-rose-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                <span>${msg}</span>
+                <span>${escapeHtml(msg)}</span>
             `;
             box.style.display = 'flex';
             input.value = '';
