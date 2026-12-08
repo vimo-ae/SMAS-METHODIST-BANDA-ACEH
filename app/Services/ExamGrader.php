@@ -108,6 +108,11 @@ class ExamGrader
                 if (empty($key)) {
                     return [0.0, false];
                 }
+                $ans = array_filter(
+                    $ans,
+                    static fn ($value) => $value !== null
+                        && (! is_string($value) || trim($value) !== '')
+                );
                 $match = 0;
                 $wrong = 0;
                 foreach ($key as $left => $right) {
