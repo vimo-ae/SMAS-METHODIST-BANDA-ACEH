@@ -421,6 +421,20 @@
                                             <div class="text-sm font-medium text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-200">
                                                 {{ $questionType === 'pilihan_ganda' ? $displayAnswer : (is_array($ans->answer) ? implode(', ', $ans->answer) : $ans->answer) }}
                                             </div>
+                                            @if($questionType === 'pilihan_ganda')
+                                                @php
+                                                    $optionValues = (array) $q->options;
+                                                    $optionKeys = array_keys($optionValues);
+                                                    $keyValue = $toArray($q->correct_answer);
+                                                    $keyIndex = is_numeric($keyValue[0] ?? null) ? (int) $keyValue[0] : null;
+                                                @endphp
+                                                <div class="rounded-lg border border-blue-100 bg-blue-50/60 p-3 text-sm text-blue-900">
+                                                    <span class="font-bold">Kunci jawaban:</span>
+                                                    {{ $keyIndex !== null && array_key_exists($keyIndex, $optionKeys)
+                                                        ? chr(65 + $keyIndex).'. '.($optionValues[$optionKeys[$keyIndex]] ?? '')
+                                                        : 'Kunci jawaban tidak tersedia' }}
+                                                </div>
+                                            @endif
                                         @endif
                                     @endif
                                 </div>
