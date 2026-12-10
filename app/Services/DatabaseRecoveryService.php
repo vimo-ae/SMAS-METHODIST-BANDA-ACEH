@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 
 class DatabaseRecoveryService
 {
@@ -58,47 +59,10 @@ class DatabaseRecoveryService
             ?? config('database.connections.' . config('database.default'));
 
         $database = $connConfig['database'];
-        $username = $connConfig['username'];
-        $password = $connConfig['password'] ?? '';
-        $host     = $connConfig['host'] ?? '127.0.0.1';
-        $port     = $connConfig['port'] ?? 3306;
-
         $timestamp = Carbon::now()->format('Y-m-d_H-i-s');
         $filename = $customFilename ?: "methodist_backup_{$timestamp}.sql";
         $filepath = $this->backupDir . DIRECTORY_SEPARATOR . $filename;
 
-        // Cari executable mysqldump
-        $mysqldumpPath = $this->findExecutable('mysqldump');
-
-        if ($mysqldumpPath) {
-            $cmd = sprintf(
-                '"%s" --host=%s --port=%s --user=%s %s --routines --triggers --events --single-transaction --quick --add-drop-table %s > "%s"',
-                $mysqldumpPath,
-                escapeshellarg($host),
-                escapeshellarg((string) $port),
-                escapeshellarg($username),
-                $password !== '' ? '--password=' . escapeshellarg($password) : '',
-                escapeshellarg($database),
-                $filepath
-            );
-
-            // Eksekusi
-            $output = null;
-            $resultCode = null;
-            exec($cmd, $output, $resultCode);
-
-            if ($resultCode === 0 && file_exists($filepath) && filesize($filepath) > 0) {
-                return [
-                    'success'  => true,
-                    'filename' => $filename,
-                    'path'     => $filepath,
-                    'size'     => $this->formatBytes(filesize($filepath)),
-                    'method'   => 'mysqldump',
-                ];
-            }
-        }
-
-        // Fallback: Backup berbasis PHP PDO jika mysqldump gagal / izin command terbatas
         return $this->createPhpBackup($filepath, $filename, $database);
     }
 
@@ -353,40 +317,87 @@ class DatabaseRecoveryService
     protected function createPhpBackup(string $filepath, string $filename, string $database): array
     {
         $pdo = DB::connection($this->connection)->getPdo();
-        $handle = fopen($filepath, 'w+');
+        $tempPath = $filepath . '.tmp';
+        $handle = @fopen($tempPath, 'wb');
 
-        fwrite($handle, "-- SMAS METHODIST BANDA ACEH DATABASE BACKUP\n");
-        fwrite($handle, "-- Generated on: " . date('Y-m-d H:i:s') . "\n");
-        fwrite($handle, "-- Database: `{$database}`\n\n");
-        fwrite($handle, "SET FOREIGN_KEY_CHECKS=0;\n");
-        fwrite($handle, "SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';\n\n");
-
-        $tables = $pdo->query("SHOW FULL TABLES WHERE Table_Type = 'BASE TABLE'")->fetchAll(\PDO::FETCH_COLUMN);
-
-        foreach ($tables as $table) {
-            $createTable = $pdo->query("SHOW CREATE TABLE `{$table}`")->fetch(\PDO::FETCH_ASSOC);
-            fwrite($handle, "DROP TABLE IF EXISTS `{$table}`;\n");
-            fwrite($handle, $createTable['Create Table'] . ";\n\n");
-
-            $rows = $pdo->query("SELECT * FROM `{$table}`")->fetchAll(\PDO::FETCH_ASSOC);
-            if (!empty($rows)) {
-                $columns = array_keys($rows[0]);
-                $colNames = implode('`, `', $columns);
-                fwrite($handle, "INSERT INTO `{$table}` (`{$colNames}`) VALUES\n");
-
-                $valLines = [];
-                foreach ($rows as $row) {
-                    $vals = array_map(function ($val) use ($pdo) {
-                        return is_null($val) ? 'NULL' : $pdo->quote($val);
-                    }, $row);
-                    $valLines[] = "(" . implode(', ', $vals) . ")";
-                }
-                fwrite($handle, implode(",\n", $valLines) . ";\n\n");
-            }
+        if ($handle === false) {
+            throw new RuntimeException('Direktori cadangan tidak dapat ditulis.');
         }
 
-        fwrite($handle, "SET FOREIGN_KEY_CHECKS=1;\n");
+        try {
+            $this->writeBackupLine($handle, "-- SMAS METHODIST BANDA ACEH DATABASE BACKUP\n");
+            $this->writeBackupLine($handle, "-- Generated on: " . date('Y-m-d H:i:s') . "\n");
+            $this->writeBackupLine($handle, "-- Database: `{$this->escapeIdentifier($database)}`\n\n");
+            $this->writeBackupLine($handle, "SET FOREIGN_KEY_CHECKS=0;\n");
+            $this->writeBackupLine($handle, "SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';\n\n");
+
+            $tables = $pdo->query("SHOW FULL TABLES WHERE Table_Type = 'BASE TABLE'")
+                ->fetchAll(\PDO::FETCH_COLUMN);
+
+            foreach ($tables as $table) {
+                $tableName = (string) $table;
+                $createTable = $pdo->query('SHOW CREATE TABLE ' . $this->quoteIdentifier($tableName))
+                    ->fetch(\PDO::FETCH_ASSOC);
+
+                if (!isset($createTable['Create Table'])) {
+                    throw new RuntimeException("Struktur tabel {$tableName} tidak dapat dibaca.");
+                }
+
+                $quotedTable = $this->quoteIdentifier($tableName);
+                $this->writeBackupLine($handle, "DROP TABLE IF EXISTS {$quotedTable};\n");
+                $this->writeBackupLine($handle, $createTable['Create Table'] . ";\n\n");
+
+                $statement = $pdo->query("SELECT * FROM {$quotedTable}");
+                $columns = null;
+                $isFirstRow = true;
+
+                while (($row = $statement->fetch(\PDO::FETCH_ASSOC)) !== false) {
+                    if ($columns === null) {
+                        $columns = array_keys($row);
+                        $columnNames = implode(', ', array_map(
+                            fn (string $column): string => $this->quoteIdentifier($column),
+                            $columns
+                        ));
+                        $this->writeBackupLine(
+                            $handle,
+                            "INSERT INTO {$quotedTable} ({$columnNames}) VALUES\n"
+                        );
+                    }
+
+                    $values = array_map(
+                        fn (mixed $value): string => $value === null ? 'NULL' : $pdo->quote((string) $value),
+                        $row
+                    );
+                    $this->writeBackupLine(
+                        $handle,
+                        ($isFirstRow ? '' : ",\n") . '(' . implode(', ', $values) . ')'
+                    );
+                    $isFirstRow = false;
+                }
+
+                if (!$isFirstRow) {
+                    $this->writeBackupLine($handle, ";\n\n");
+                }
+            }
+
+            $this->writeBackupLine($handle, "SET FOREIGN_KEY_CHECKS=1;\n");
+
+            if (!fflush($handle) || filesize($tempPath) <= 0) {
+                throw new RuntimeException('File cadangan kosong atau tidak dapat ditulis.');
+            }
+        } catch (\Throwable $exception) {
+            fclose($handle);
+            @unlink($tempPath);
+
+            throw $exception;
+        }
+
         fclose($handle);
+
+        if (!@rename($tempPath, $filepath)) {
+            @unlink($tempPath);
+            throw new RuntimeException('File cadangan tidak dapat disimpan.');
+        }
 
         return [
             'success'  => true,
@@ -395,6 +406,23 @@ class DatabaseRecoveryService
             'size'     => $this->formatBytes(filesize($filepath)),
             'method'   => 'php-stream',
         ];
+    }
+
+    private function writeBackupLine($handle, string $content): void
+    {
+        if (fwrite($handle, $content) === false) {
+            throw new RuntimeException('Gagal menulis berkas cadangan.');
+        }
+    }
+
+    private function quoteIdentifier(string $identifier): string
+    {
+        return '`' . $this->escapeIdentifier($identifier) . '`';
+    }
+
+    private function escapeIdentifier(string $identifier): string
+    {
+        return str_replace('`', '``', $identifier);
     }
 
     /**

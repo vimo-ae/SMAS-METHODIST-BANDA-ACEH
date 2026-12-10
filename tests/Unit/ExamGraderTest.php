@@ -94,7 +94,20 @@ it('awards partial credit for complex choices while penalizing wrong selections 
 
     expect($grader->gradeQuestion($question, [0]))->toBe([5.0, false])
         ->and($grader->gradeQuestion($question, [0, 2, 1]))->toBe([5.0, false])
+        ->and($grader->gradeQuestion($question, [0, 1, 2, 3]))->toBe([0.0, false])
         ->and($grader->gradeQuestion($question, [1, 3]))->toBe([0.0, false]);
+});
+
+it('subtracts one correct-answer credit when a complex choice has one extra selection', function () {
+    $question = new ExamQuestion([
+        'question_type' => 'pilihan_ganda_kompleks',
+        'options' => ['A', 'B', 'C', 'D', 'E'],
+        'correct_answer' => [0, 2, 3],
+        'score_weight' => 9,
+    ]);
+
+    expect(app(ExamGrader::class)->gradeQuestion($question, [0, 1, 2, 3]))
+        ->toBe([6.0, false]);
 });
 
 it('awards matching credit only for correct pairs and ignores unanswered pairs', function () {
