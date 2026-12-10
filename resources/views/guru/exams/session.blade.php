@@ -426,7 +426,10 @@
                                                     $optionValues = (array) $q->options;
                                                     $optionKeys = array_keys($optionValues);
                                                     $keyValue = $toArray($q->correct_answer);
-                                                    $keyIndex = is_numeric($keyValue[0] ?? null) ? (int) $keyValue[0] : null;
+                                                    $keyIndex = \App\Services\ExamGrader::optionIndex(
+                                                        $keyValue ?: $q->correct_answer,
+                                                        $optionValues
+                                                    );
                                                 @endphp
                                                 <div class="rounded-lg border border-blue-100 bg-blue-50/60 p-3 text-sm text-blue-900">
                                                     <span class="font-bold">Kunci jawaban:</span>

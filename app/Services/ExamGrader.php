@@ -158,6 +158,42 @@ class ExamGrader
         return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
     }
 
+    public static function optionIndex(mixed $value, array $options): ?int
+    {
+        $optionKeys = array_keys($options);
+        $optionKeyValues = array_map('strval', $optionKeys);
+
+        if (is_array($value)) {
+            $value = array_values($value)[0] ?? null;
+        }
+
+        if (is_string($value)) {
+            $decoded = json_decode($value, true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                $value = is_array($decoded) ? array_values($decoded)[0] ?? null : $decoded;
+            }
+        }
+
+        $index = array_search((string) $value, $optionKeyValues, true);
+        if ($index !== false) {
+            return (int) $index;
+        }
+
+        if (is_numeric($value)) {
+            $index = (int) $value;
+
+            return $index >= 0 && $index < count($optionKeys) ? $index : null;
+        }
+
+        if (is_string($value) && strlen($value) === 1 && ctype_alpha($value)) {
+            $index = ord(strtoupper($value)) - ord('A');
+
+            return $index >= 0 && $index < count($optionKeys) ? $index : null;
+        }
+
+        return null;
+    }
+
     private static function arrayValue(mixed $value): array
     {
         if (is_string($value)) {

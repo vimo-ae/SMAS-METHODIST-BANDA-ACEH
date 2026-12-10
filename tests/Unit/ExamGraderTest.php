@@ -166,3 +166,13 @@ it('grades the selected multiple-choice option by its key or letter', function (
         ->and($grader->gradeQuestion($question, 'A'))->toBe([50.0, true])
         ->and($grader->gradeQuestion($question, '1'))->toBe([0.0, false]);
 });
+
+it('resolves stored multiple-choice keys into option indexes', function () {
+    $options = ['Pilihan A', 'Pilihan B', 'Pilihan C'];
+
+    expect(ExamGrader::optionIndex('2', $options))->toBe(2)
+        ->and(ExamGrader::optionIndex(1, $options))->toBe(1)
+        ->and(ExamGrader::optionIndex('C', $options))->toBe(2)
+        ->and(ExamGrader::optionIndex('[2]', $options))->toBe(2)
+        ->and(ExamGrader::optionIndex('9', $options))->toBeNull();
+});
