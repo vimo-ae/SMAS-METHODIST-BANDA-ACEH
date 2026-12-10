@@ -43,6 +43,18 @@ it('rounds partial true-false credit to two decimals and never exceeds the quest
         ->toBe([0.67, false]);
 });
 
+it('keeps every correct true-false statement when one statement is wrong', function () {
+    $question = new ExamQuestion([
+        'question_type' => 'benar_salah',
+        'options' => ['A', 'B', 'C'],
+        'correct_answer' => [true, false, true],
+        'score_weight' => 3,
+    ]);
+
+    expect(app(ExamGrader::class)->gradeQuestion($question, [true, true, true]))
+        ->toBe([2.0, false]);
+});
+
 it('interprets string true-false keys and answers instead of treating the string false as true', function () {
     $question = new ExamQuestion([
         'question_type' => 'benar_salah',
@@ -83,19 +95,19 @@ it('grades JSON-encoded answers for structured question types', function () {
         ->and($grader->gradeQuestion($matching, '{"0":1,"1":0}'))->toBe([2.0, true]);
 });
 
-it('awards partial credit for complex choices while penalizing wrong selections without negative scores', function () {
+it('keeps correct complex-choice credit when the answer count does not exceed the key count', function () {
     $question = new ExamQuestion([
         'question_type' => 'pilihan_ganda_kompleks',
-        'options' => ['A', 'B', 'C', 'D'],
-        'correct_answer' => [0, 2],
+        'options' => ['A', 'B', 'C', 'D', 'E'],
+        'correct_answer' => [0, 2, 4],
         'score_weight' => 10,
     ]);
     $grader = app(ExamGrader::class);
 
-    expect($grader->gradeQuestion($question, [0]))->toBe([5.0, false])
-        ->and($grader->gradeQuestion($question, [0, 2, 1]))->toBe([5.0, false])
-        ->and($grader->gradeQuestion($question, [0, 1, 2, 3]))->toBe([0.0, false])
-        ->and($grader->gradeQuestion($question, [1, 3]))->toBe([0.0, false]);
+    expect($grader->gradeQuestion($question, [0, 1, 3]))->toBe([3.33, false])
+        ->and($grader->gradeQuestion($question, [0, 2, 1]))->toBe([6.67, false])
+        ->and($grader->gradeQuestion($question, [0, 1, 2, 3]))->toBe([3.33, false])
+        ->and($grader->gradeQuestion($question, [0, 1, 2, 3, 4]))->toBe([0.0, false]);
 });
 
 it('subtracts one correct-answer credit when a complex choice has one extra selection', function () {

@@ -68,12 +68,13 @@ class ExamGrader
                     return [0.0, false];
                 }
                 $right = count(array_intersect($ans, $key));
-                $wrong = count(array_diff($ans, $key));
                 if ($optionCount > 0 && count($ans) === $optionCount) {
                     return [0.0, false];
                 }
-                $ratio = max(0, ($right - $wrong) / count($key));
-                $full = $right === count($key) && $wrong === 0;
+                $extraSelections = max(0, count($ans) - count($key));
+                $earned = max(0, $right - $extraSelections);
+                $ratio = $earned / count($key);
+                $full = $right === count($key) && $extraSelections === 0;
                 return [round(min($weight, $weight * $ratio), 2), $full];
 
             case 'benar_salah':
