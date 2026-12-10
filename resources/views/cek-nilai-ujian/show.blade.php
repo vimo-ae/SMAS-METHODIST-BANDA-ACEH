@@ -147,19 +147,19 @@
                                         if ($questionType === 'pilihan_ganda') {
                                             $decodedStudentAnswer = $decodeValue($questionScore->answer);
                                             $decodedCorrectAnswer = $decodeValue($questionScore->correct_answer);
-                                            $rawAnswer = is_array($decodedStudentAnswer)
-                                                ? array_values($decodedStudentAnswer)[0] ?? null
-                                                : $decodedStudentAnswer;
-                                            $answerIndex = is_numeric($rawAnswer) ? (int) $rawAnswer : null;
-                                            $rawKey = is_array($decodedCorrectAnswer)
-                                                ? array_values($decodedCorrectAnswer)[0] ?? null
-                                                : $decodedCorrectAnswer;
-                                            $keyIndex = is_numeric($rawKey)
-                                                ? (int) $rawKey
-                                                : null;
+                                            $answerIndex = \App\Services\ExamGrader::optionIndex(
+                                                $decodedStudentAnswer,
+                                                $options
+                                            );
+                                            $keyIndex = \App\Services\ExamGrader::optionIndex(
+                                                $decodedCorrectAnswer,
+                                                $options
+                                            );
                                             $answerLabel = $answerIndex !== null && array_key_exists($answerIndex, $options)
                                                 ? chr(65 + $answerIndex).' · '.$options[$answerIndex]
-                                                : ($rawAnswer !== null && $rawAnswer !== '' ? (string) $rawAnswer : 'Belum dijawab');
+                                                : ($decodedStudentAnswer !== null && $decodedStudentAnswer !== ''
+                                                    ? (string) $decodedStudentAnswer
+                                                    : 'Belum dijawab');
                                             $keyLabel = $keyIndex !== null && array_key_exists($keyIndex, $options)
                                                 ? chr(65 + $keyIndex).' · '.$options[$keyIndex]
                                                 : 'Kunci jawaban tidak tersedia';
