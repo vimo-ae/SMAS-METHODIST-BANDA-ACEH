@@ -73,8 +73,12 @@ class CekNilaiController extends Controller
             ->get([
                 'q.exam_id',
                 'q.exam_question_id',
+                'q.question_text',
                 'q.question_type',
+                'q.options',
+                'q.correct_answer',
                 'q.score_weight',
+                'a.answer',
                 'a.score',
                 'a.graded_at',
             ])

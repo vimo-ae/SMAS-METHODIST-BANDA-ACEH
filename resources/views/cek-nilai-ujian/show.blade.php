@@ -108,28 +108,157 @@
                         @endphp
                         <details class="border-t border-slate-100 px-5 py-4 sm:px-6">
                             <summary class="cursor-pointer text-sm font-bold text-navy hover:text-softblue">
-                                Lihat rincian skor per soal
+                                Lihat jawaban, kunci, dan skor per soal
                             </summary>
-                            <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            <div class="mt-4 space-y-3">
                                 @forelse ($questionScores as $index => $questionScore)
                                     @php
                                         $isPendingEssay = $questionScore->question_type === 'esai'
                                             && ($questionScore->graded_at === null || $questionScore->score === null);
+                                        $decodeJson = static function ($value): array {
+                                            if (is_array($value)) {
+                                                return $value;
+                                            }
+
+                                            if (! is_string($value)) {
+                                                return [];
+                                            }
+
+                                            $decoded = json_decode($value, true);
+
+                                            return is_array($decoded) ? $decoded : [];
+                                        };
+                                        $decodeValue = static function ($value): mixed {
+                                            if (! is_string($value)) {
+                                                return $value;
+                                            }
+
+                                            $decoded = json_decode($value, true);
+
+                                            return json_last_error() === JSON_ERROR_NONE ? $decoded : $value;
+                                        };
+                                        $options = $decodeJson($questionScore->options);
+                                        $correctAnswer = $decodeJson($questionScore->correct_answer);
+                                        $studentAnswer = $decodeJson($questionScore->answer);
+                                        $questionType = strtolower(trim((string) $questionScore->question_type));
+                                        $answerLabel = 'Belum dijawab';
+                                        $keyLabel = 'Kunci jawaban tidak ditampilkan untuk esai';
+
+                                        if ($questionType === 'pilihan_ganda') {
+                                            $decodedStudentAnswer = $decodeValue($questionScore->answer);
+                                            $decodedCorrectAnswer = $decodeValue($questionScore->correct_answer);
+                                            $rawAnswer = is_array($decodedStudentAnswer)
+                                                ? array_values($decodedStudentAnswer)[0] ?? null
+                                                : $decodedStudentAnswer;
+                                            $answerIndex = is_numeric($rawAnswer) ? (int) $rawAnswer : null;
+                                            $rawKey = is_array($decodedCorrectAnswer)
+                                                ? array_values($decodedCorrectAnswer)[0] ?? null
+                                                : $decodedCorrectAnswer;
+                                            $keyIndex = is_numeric($rawKey)
+                                                ? (int) $rawKey
+                                                : null;
+                                            $answerLabel = $answerIndex !== null && array_key_exists($answerIndex, $options)
+                                                ? chr(65 + $answerIndex).' · '.$options[$answerIndex]
+                                                : ($rawAnswer !== null && $rawAnswer !== '' ? (string) $rawAnswer : 'Belum dijawab');
+                                            $keyLabel = $keyIndex !== null && array_key_exists($keyIndex, $options)
+                                                ? chr(65 + $keyIndex).' · '.$options[$keyIndex]
+                                                : 'Kunci jawaban tidak tersedia';
+                                        } elseif ($questionType === 'pilihan_ganda_kompleks') {
+                                            $selectedIndexes = array_values($studentAnswer);
+                                            $correctIndexes = array_values($correctAnswer);
+                                            $answerLabel = collect($selectedIndexes)
+                                                ->map(fn ($item) => is_numeric($item) && array_key_exists((int) $item, $options)
+                                                    ? chr(65 + (int) $item).' · '.$options[(int) $item]
+                                                    : 'Pilihan tidak dikenali')
+                                                ->implode(', ') ?: 'Belum dijawab';
+                                            $keyLabel = collect($correctIndexes)
+                                                ->map(fn ($item) => is_numeric($item) && array_key_exists((int) $item, $options)
+                                                    ? chr(65 + (int) $item).' · '.$options[(int) $item]
+                                                    : 'Pilihan tidak dikenali')
+                                                ->implode(', ') ?: 'Kunci jawaban tidak tersedia';
+                                        } elseif ($questionType === 'benar_salah') {
+                                            $answerLabel = collect(array_values($options))
+                                                ->map(function ($statement, $index) use ($studentAnswer) {
+                                                    $value = array_key_exists($index, $studentAnswer)
+                                                        ? \App\Services\ExamGrader::booleanValue($studentAnswer[$index])
+                                                        : null;
+
+                                                    return ($index + 1).'. '.$statement.' — '
+                                                        . ($value === null ? 'Belum dijawab' : ($value ? 'Benar' : 'Salah'));
+                                                })
+                                                ->implode("\n");
+                                            $keyLabel = collect(array_values($options))
+                                                ->map(function ($statement, $index) use ($correctAnswer) {
+                                                    $value = array_key_exists($index, $correctAnswer)
+                                                        ? \App\Services\ExamGrader::booleanValue($correctAnswer[$index])
+                                                        : null;
+
+                                                    return ($index + 1).'. '.$statement.' — '
+                                                        . ($value === null ? 'Kunci tidak tersedia' : ($value ? 'Benar' : 'Salah'));
+                                                })
+                                                ->implode("\n");
+                                        } elseif ($questionType === 'menjodohkan') {
+                                            $leftOptions = array_values($options['left'] ?? []);
+                                            $rightOptions = array_values($options['right'] ?? []);
+                                            $answerLabel = collect($leftOptions)
+                                                ->map(function ($statement, $index) use ($studentAnswer, $rightOptions) {
+                                                    $rightIndex = array_key_exists($index, $studentAnswer)
+                                                        ? (int) $studentAnswer[$index]
+                                                        : null;
+
+                                                    return ($index + 1).'. '.$statement.' → '
+                                                        . ($rightIndex !== null && array_key_exists($rightIndex, $rightOptions)
+                                                            ? $rightOptions[$rightIndex]
+                                                            : 'Belum dijawab');
+                                                })
+                                                ->implode("\n");
+                                            $keyLabel = collect($leftOptions)
+                                                ->map(function ($statement, $index) use ($correctAnswer, $rightOptions) {
+                                                    $rightIndex = array_key_exists($index, $correctAnswer)
+                                                        ? (int) $correctAnswer[$index]
+                                                        : null;
+
+                                                    return ($index + 1).'. '.$statement.' → '
+                                                        . ($rightIndex !== null && array_key_exists($rightIndex, $rightOptions)
+                                                            ? $rightOptions[$rightIndex]
+                                                            : 'Kunci tidak tersedia');
+                                                })
+                                                ->implode("\n");
+                                        } elseif ($questionType === 'esai') {
+                                            $answerLabel = is_string($questionScore->answer) && $questionScore->answer !== ''
+                                                ? $questionScore->answer
+                                                : 'Belum dijawab';
+                                        }
                                     @endphp
-                                    <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
-                                        <div>
-                                            <p class="text-xs font-bold text-slate-700">
-                                                Soal {{ $index + 1 }}
-                                                <span class="font-medium text-slate-400">· {{ \Illuminate\Support\Str::headline($questionScore->question_type) }}</span>
-                                            </p>
-                                            @if ($isPendingEssay)
-                                                <p class="mt-1 text-[11px] font-semibold text-amber-700">Menunggu koreksi guru</p>
-                                            @endif
+                                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                                        <div class="flex flex-wrap items-start justify-between gap-3">
+                                            <div>
+                                                <p class="text-xs font-bold text-slate-700">
+                                                    Soal {{ $index + 1 }}
+                                                    <span class="font-medium text-slate-400">· {{ \Illuminate\Support\Str::headline($questionScore->question_type) }}</span>
+                                                </p>
+                                                @if ($isPendingEssay)
+                                                    <p class="mt-1 text-[11px] font-semibold text-amber-700">Menunggu koreksi guru</p>
+                                                @endif
+                                            </div>
+                                            <span class="shrink-0 text-sm font-black {{ $isPendingEssay ? 'text-amber-700' : 'text-navy' }}">
+                                                {{ $isPendingEssay ? '—' : number_format((float) ($questionScore->score ?? 0), 2) }}
+                                                <span class="text-xs font-semibold text-slate-400">/ {{ number_format((float) $questionScore->score_weight, 2) }}</span>
+                                            </span>
                                         </div>
-                                        <span class="shrink-0 text-sm font-black {{ $isPendingEssay ? 'text-amber-700' : 'text-navy' }}">
-                                            {{ $isPendingEssay ? '—' : number_format((float) ($questionScore->score ?? 0), 2) }}
-                                            <span class="text-xs font-semibold text-slate-400">/ {{ number_format((float) $questionScore->score_weight, 2) }}</span>
-                                        </span>
+                                        <p class="mt-3 text-sm font-semibold leading-6 text-slate-800">
+                                            {!! $questionScore->question_text !!}
+                                        </p>
+                                        <div class="mt-3 grid gap-3 lg:grid-cols-2">
+                                            <div class="rounded-lg border border-slate-200 bg-white p-3">
+                                                <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Jawaban Siswa</p>
+                                                <div class="mt-1 text-sm leading-6 text-slate-700">{!! nl2br(e($answerLabel)) !!}</div>
+                                            </div>
+                                            <div class="rounded-lg border border-blue-100 bg-blue-50/60 p-3">
+                                                <p class="text-[10px] font-bold uppercase tracking-wide text-blue-700">Kunci Jawaban</p>
+                                                <div class="mt-1 text-sm leading-6 text-blue-900">{!! nl2br(e($keyLabel)) !!}</div>
+                                            </div>
+                                        </div>
                                     </div>
                                 @empty
                                     <p class="text-sm text-slate-500">Rincian soal tidak tersedia.</p>
